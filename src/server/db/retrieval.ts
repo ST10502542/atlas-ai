@@ -30,6 +30,12 @@ export function ftsCandidates(workspaceId: string, collectionIds: string[], qTer
   ).map((r) => r.id);
 }
 
+/** Document name + text of every permitted ready chunk (the title is searchable content, as in answer scoring), for per-request document-frequency (IDF) counts. */
+export function chunkTexts(workspaceId: string, collectionIds: string[]): string[] {
+  if (!collectionIds.length) return [];
+  return (db.$client.prepare(`SELECT d.original_name || ' ' || c.text AS text FROM chunk c JOIN document d ON d.id = c.document_id WHERE ${scope(collectionIds)}`).all(...scopeArgs(workspaceId, collectionIds)) as { text: string }[]).map((r) => r.text);
+}
+
 /** Every permitted chunk's embedding, for brute-force cosine in rag/retrieve.ts. */
 export function vectorRows(workspaceId: string, collectionIds: string[]) {
   if (!collectionIds.length) return [];

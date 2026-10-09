@@ -45,7 +45,7 @@ export function AcceptInviteForm({ token, workspaceName, role, userName }: { tok
               { v: false, label: "New to Atlas" },
               { v: true, label: "I have an account" },
             ].map((o) => (
-              <Button key={o.label} type="button" size="sm" variant={existing === o.v ? "default" : "ghost"} aria-pressed={existing === o.v} onClick={() => setExisting(o.v)}>
+              <Button key={o.label} type="button" size="sm" variant="ghost" className={existing === o.v ? "bg-background text-foreground shadow-card hover:bg-background" : "text-muted-foreground"} aria-pressed={existing === o.v} onClick={() => setExisting(o.v)}>
                 {o.label}
               </Button>
             ))}

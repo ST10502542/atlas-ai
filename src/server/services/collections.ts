@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Ctx } from "@/server/context";
 import { collection, collectionMember, document, member, user } from "@/server/db/schema";
 import { tenant } from "@/server/db/tenant";
-import { conflict, validation } from "@/server/errors";
+import { conflict, isUnique, validation } from "@/server/errors";
 import { assertCan } from "@/server/rbac";
 import { removeStored } from "@/server/storage";
 import { assertCollection, permittedCollectionIds } from "./access";
@@ -14,7 +14,6 @@ const description = z.string().trim().max(500, "Description must be at most 500 
 export const collectionSchema = z.object({ name, description });
 export const renameSchema = collectionSchema.extend({ id: z.string().min(1) });
 
-const isUnique = (e: unknown) => (e as { code?: string })?.code === "SQLITE_CONSTRAINT_UNIQUE";
 const body = (input: z.infer<typeof collectionSchema>) => ({
   name: input.name,
   nameKey: input.name.toLowerCase(),

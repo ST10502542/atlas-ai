@@ -44,10 +44,19 @@ describe("extractive answer", () => {
     expect(a.citations.map((c) => c.documentId)).toEqual(["d1"]);
   });
 
-  // Repro (fails today): passages [ "The deadline for parking permits is Friday." named "Refund Policy.pdf",
-  // "The refund deadline is 30 days after purchase." named "Notes.pdf" ], terms ["refund","deadline"].
-  // Expected: only Notes.pdf cited, no "parking". The title-only "refund" ties the passages. Needs IDF term weighting.
-  it.todo("title-only term can tip passage selection — needs IDF term weighting (known limitation, see backend.md)");
+  it("title-only term can't tip passage selection when the rare term is unmatched in the other passage (IDF)", () => {
+    const w = (t: string) => ({ refund: 3, deadline: 1 })[t] ?? 1;
+    const a = extractiveAnswer(
+      [
+        { ...passage("The deadline for parking permits is Friday.", 1), documentName: "Refund Policy.pdf" },
+        { ...passage("The refund deadline is 30 days after purchase.", 2), documentName: "Notes.pdf" },
+      ],
+      ["refund", "deadline"],
+      w,
+    );
+    expect(a.citations.map((c) => c.documentName)).toEqual(["Notes.pdf"]);
+    expect(a.content).not.toContain("parking");
+  });
 
   it("drops heading paragraphs when splitting", () => {
     const a = extractiveAnswer([passage("Refund Policy\n\nRefunds take 5 days.")], ["refund", "policy"]);

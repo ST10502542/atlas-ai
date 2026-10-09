@@ -58,7 +58,7 @@ export default async function UsagePage() {
           <BarList name="Questions per agent" empty="No questions yet." rows={s.perAgent.map((a) => ({ key: a.name, label: a.name, count: a.count, mark: <AgentMark agent={a.name === "All documents" ? null : { name: a.name }} /> }))} />
         </Panel>
         <Panel title="Answered by">
-          <p className="text-xs text-muted-foreground">Answered questions only: {answered} of {total}.</p>
+          {total > 0 && <p className="text-sm text-muted-foreground">Answered questions only: {answered} of {total}.</p>}
           <BarList
             name="Answered questions by mode"
             empty="No answers yet."

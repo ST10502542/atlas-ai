@@ -4,7 +4,7 @@ import { ALLOWED_EXT, MAX_UPLOAD_BYTES, SIZE_ERROR, UNSUPPORTED_TYPE } from "@/l
 import type { Ctx } from "@/server/context";
 import { chunk, collection, document, DOC_EXTS } from "@/server/db/schema";
 import { tenant } from "@/server/db/tenant";
-import { conflict, notFound, validation } from "@/server/errors";
+import { conflict, isUnique, notFound, validation } from "@/server/errors";
 import { assertCan } from "@/server/rbac";
 import { ALLOWED, extensionOf, newStoredName, readStored, removeStored, safeDisplayName, sniffOk, writeStored } from "@/server/storage";
 import { assertCollection, permittedCollectionIds } from "./access";
@@ -15,7 +15,6 @@ const ALREADY = "Already uploaded in this collection";
 export type UploadFile = { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> };
 
 const bad = (msg: string) => validation({ file: [msg] }, msg);
-const isUnique = (e: unknown) => (e as { code?: string })?.code === "SQLITE_CONSTRAINT_UNIQUE";
 
 /** Validates (type, size, magic bytes, duplicate hash), stores the file, inserts a `processing` row. The caller enqueues ingestion. */
 export async function upload(ctx: Ctx, collectionId: string, file: UploadFile) {

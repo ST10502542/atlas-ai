@@ -1,4 +1,4 @@
-import { clean } from "@/server/services/agents";
+import { clean } from "@/lib/text";
 import type { ChatMessage } from "./ollama";
 import type { Passage } from "./retrieve";
 

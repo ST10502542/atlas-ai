@@ -272,7 +272,7 @@ export function DocumentsTable({
                 <TableCell
                   className={`${SECONDARY} text-right font-mono text-xs tabular-nums`}
                 >
-                  {r.pageCount ?? "-"}
+                  {r.pageCount ?? "—"}
                 </TableCell>
                 <TableCell className={SECONDARY}>{r.uploaderName}</TableCell>
                 <TableCell className={`${SECONDARY} font-mono text-xs`}>

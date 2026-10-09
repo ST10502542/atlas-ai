@@ -92,7 +92,7 @@ function Body({
         </p>
         <Link
           href={citationHref(c)}
-          className="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="text-sm text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           Open full document
         </Link>

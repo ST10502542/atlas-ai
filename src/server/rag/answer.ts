@@ -1,6 +1,7 @@
 import type { Citation } from "@/lib/citations";
 import type { Passage } from "./retrieve";
 import { aiStatus, ollamaChat, type ChatMessage } from "./ollama";
+import { UNIFORM, type Weigh } from "./relevance";
 import { buildMessages } from "./prompts";
 import { contentTokens, escapeMd, stem, termMatches } from "./text";
 
@@ -28,9 +29,9 @@ export const filterCitations = (text: string, k: number) =>
 const termScore = (toks: string[], t: string) => toks.reduce((m, w) => Math.max(m, stem(w) === t ? 2 : termMatches(w, t) ? 1 : 0), 0);
 
 /** Sentence score: sum over DISTINCT query terms of that term's best match (word variants of one term never add up). */
-const hitsOf = (s: string, qTerms: string[]) => {
+const hitsOf = (s: string, qTerms: string[], w: Weigh) => {
   const toks = contentTokens(s);
-  return [...new Set(qTerms)].reduce((n, t) => n + termScore(toks, t), 0);
+  return [...new Set(qTerms)].reduce((n, t) => n + w(t) * termScore(toks, t), 0);
 };
 
 const MIN_REL_COVERAGE = 0.75; // a passage must score at least this share of the top passage score
@@ -85,16 +86,17 @@ export const sentencesOf = (text: string): Sentence[] => {
  * (whitespace collapsed) and escaped, each followed by its [n]. Only passages that contribute a quote are cited; each
  * citation carries the offsets of its best-matching quoted sentence.
  */
-export function extractiveAnswer(passages: Passage[], qTerms: string[]) {
+export function extractiveAnswer(passages: Passage[], qTerms: string[], w: Weigh = UNIFORM) {
   if (!passages.length) return { content: NOT_FOUND_TEXT, answered: false, citations: [] as Citation[] };
   const quote = (p: Passage) => {
     const sents = sentencesOf(p.text)
-      .map((x, idx) => ({ ...x, idx, hits: hitsOf(x.s, qTerms) }))
-      .filter((x) => x.hits >= 1);
+      .map((x, idx) => ({ ...x, idx, hits: hitsOf(x.s, qTerms, w) }))
+      .filter((x) => x.hits > 0);
     // Passage score: per distinct term, its best match over all quotable sentences, so an answer split over two sentences gets full credit.
-    // The document name counts as one extra (never quoted) source; known limitation: no IDF weighting, see backend.md.
-    const toks = [...sents.map((x) => contentTokens(x.s)), contentTokens(p.documentName)];
-    const score = [...new Set(qTerms)].reduce((n, t) => n + Math.max(0, ...toks.map((k) => termScore(k, t))), 0);
+    // The document name is an extra (never quoted) source at half credit, so a title-only match can't tip selection against a real sentence match.
+    const toks = sents.map((x) => contentTokens(x.s));
+    const title = contentTokens(p.documentName);
+    const score = [...new Set(qTerms)].reduce((n, t) => n + w(t) * Math.max(0, termScore(title, t) / 2, ...toks.map((k) => termScore(k, t))), 0);
     const quotes = sents
       .sort((a, b) => b.hits - a.hits || a.idx - b.idx)
       .slice(0, SENTENCES_PER_PASSAGE)
@@ -149,11 +151,11 @@ export async function localAnswer(question: string, passages: Passage[], history
 }
 
 /** Offsets (relative to the passage text) of the sentence that best matches the question, or undefined if none matches. */
-export function bestQuote(p: Passage, qTerms: string[]): { start: number; end: number } | undefined {
+export function bestQuote(p: Passage, qTerms: string[], w: Weigh = UNIFORM): { start: number; end: number } | undefined {
   let best: { start: number; end: number } | undefined;
   let top = 0;
   for (const x of sentencesOf(p.text)) {
-    const hits = hitsOf(x.s, qTerms);
+    const hits = hitsOf(x.s, qTerms, w);
     if (hits > top) [top, best] = [hits, x];
   }
   return best && { start: best.start, end: best.end };

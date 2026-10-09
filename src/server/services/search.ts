@@ -3,7 +3,7 @@ import { citationHref } from "@/lib/citations";
 import type { Ctx } from "@/server/context";
 import { AppError, validation } from "@/server/errors";
 import { bestQuote, toCitation } from "@/server/rag/answer";
-import { retrieve } from "@/server/rag/retrieve";
+import { queryWeights, retrieve } from "@/server/rag/retrieve";
 import { highlightSnippet, terms } from "@/server/rag/text";
 import { rateLimit } from "@/server/rate-limit";
 import { permittedCollectionIds } from "./access";
@@ -29,9 +29,10 @@ export async function search(ctx: Ctx, raw: SearchInput) {
   const permitted = permittedCollectionIds(ctx);
   const ids = collectionId ? permitted.filter((id) => id === collectionId) : permitted;
   const qTerms = terms(q);
-  const passages = await retrieve(ctx.workspaceId, ids, qTerms, q, LIMIT, true);
+  const w = queryWeights(ctx.workspaceId, ids, qTerms);
+  const passages = await retrieve(ctx.workspaceId, ids, qTerms, q, w, LIMIT, true);
   return passages.map((p) => {
-    const quote = bestQuote(p, qTerms);
+    const quote = bestQuote(p, qTerms, w);
     return {
       chunkId: p.chunkId,
       documentId: p.documentId,

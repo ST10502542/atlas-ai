@@ -7,7 +7,7 @@ import { tenant } from "@/server/db/tenant";
 import { AppError, notFound, validation } from "@/server/errors";
 import { bestQuote, extractiveAnswer, localAnswer, NOT_FOUND_TEXT, toCitation } from "@/server/rag/answer";
 import { RELEVANCE } from "@/server/rag/relevance";
-import { retrieve } from "@/server/rag/retrieve";
+import { queryWeights, retrieve } from "@/server/rag/retrieve";
 import { terms } from "@/server/rag/text";
 import { rateLimit } from "@/server/rate-limit";
 import { permittedCollectionIds } from "./access";
@@ -64,7 +64,8 @@ export async function ask(ctx: Ctx, raw: AskInput) {
       qTerms = terms(queryText);
     }
   }
-  const passages = await retrieve(ctx.workspaceId, ids, qTerms, queryText);
+  const w = queryWeights(ctx.workspaceId, ids, qTerms);
+  const passages = await retrieve(ctx.workspaceId, ids, qTerms, queryText, w);
   // Local AI runs before the (sync) transaction; null = fall back to extractive inside it.
   const history = conv
     ? t.select({ role: message.role, content: message.content }, message, eq(message.conversationId, conv.id)).orderBy(desc(message.createdAt), desc(sql`${message}.rowid`)).limit(4).all().reverse()
@@ -86,9 +87,9 @@ export async function ask(ctx: Ctx, raw: AskInput) {
       answer = { content: NOT_FOUND_TEXT, answered: false, citations: [] };
     } else if (local && passages.every((p) => live.has(p.documentId))) { // the model read every passage, cited or not
       mode = "local-ai";
-      answer = { content: local.content, answered: true, citations: local.cited.map((n, i) => toCitation(i + 1, passages[n - 1], bestQuote(passages[n - 1], qTerms))) };
+      answer = { content: local.content, answered: true, citations: local.cited.map((n, i) => toCitation(i + 1, passages[n - 1], bestQuote(passages[n - 1], qTerms, w))) };
     }
-    answer ??= extractiveAnswer(livePassages, qTerms);
+    answer ??= extractiveAnswer(livePassages, qTerms, w);
     const now = Date.now();
     const conversationId =
       conv?.id ??

@@ -148,7 +148,7 @@ test("AC-S11-6: AI status card reads turned off (extractive mode) when ATLAS_LLM
 test("AC-S11-4 privacy: no asked question text appears in the dashboard content (the sidebar's own chat history is a separate feature)", async () => {
   await admin.goto("/admin/usage");
   await expect(kpi(admin, "Questions, 30 days")).toContainText("4");
-  const main = admin.locator("main main");
+  const main = admin.locator("#main");
   const html = await main.evaluate((el) => el.outerHTML);
   const text = await main.innerText();
   for (const q of ASKED) {
@@ -193,7 +193,7 @@ test("AC-S11-7 (failure): a member gets Forbidden on /admin/usage and sees no Us
   await expect(m).toHaveURL(/\/chat$/, { timeout: JOIN_MS });
 
   await m.goto("/admin/usage");
-  await expect(m.getByText("You don't have access to this page.")).toBeVisible();
+  await expect(m.getByText("You don't have access to this page")).toBeVisible();
   await expect(m.getByRole("heading", { name: "Usage", exact: true })).toHaveCount(0);
   await expect(m.getByText("Questions, 30 days")).toHaveCount(0);
   await expect(m.getByRole("link", { name: "Usage", exact: true })).toHaveCount(0);

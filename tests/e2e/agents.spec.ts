@@ -153,7 +153,7 @@ test("AC-S8-5: demo member's picker lists only All documents, Support and Techni
 test("AC-S8-6 (failure): member gets Forbidden on /agents and no Agents nav item", async ({ browser }) => {
   const page = await loginDemo(browser, "member");
   await page.goto("/agents");
-  await expect(page.getByText("You don't have access to this page.")).toBeVisible();
+  await expect(page.getByText("You don't have access to this page")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Agents" })).toHaveCount(0);
 });

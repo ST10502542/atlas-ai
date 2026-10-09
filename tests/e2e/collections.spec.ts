@@ -237,7 +237,7 @@ test.describe("member (failure cases)", () => {
   test("AC-S6-6: member sees Forbidden on /collections and no way to create", async ({ browser }) => {
     const member = await loginAs(browser, "member");
     await member.goto("/collections");
-    await expect(member.getByText("You don't have access to this page.")).toBeVisible();
+    await expect(member.getByText("You don't have access to this page")).toBeVisible();
     await expect(member.getByRole("button", { name: "New collection" })).toHaveCount(0);
     await member.context().close();
   });

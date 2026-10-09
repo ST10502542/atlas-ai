@@ -62,6 +62,7 @@ export function ChatView({
   agentName = null,
   agentKey,
   agentAvailable = true,
+  suggest = true,
 }: {
   conversationId: string | null;
   initial: ChatMessage[];
@@ -71,6 +72,8 @@ export function ChatView({
   agentKey?: string;
   /** False when the conversation's agent is disabled, hidden or deleted (known on load). */
   agentAvailable?: boolean;
+  /** Starter questions are written for the demo documents, so only the demo workspace shows them. */
+  suggest?: boolean;
 }) {
   const [messages, setMessages] = useState(initial);
   const [convId, setConvId] = useState(conversationId);
@@ -105,7 +108,7 @@ export function ChatView({
   }
 
   const picked = agents.find((a) => a.id === agentId);
-  const suggestions = picked ? (SUGGESTIONS_BY_AGENT[picked.key] ?? []) : SUGGESTIONS;
+  const suggestions = !suggest ? [] : picked ? (SUGGESTIONS_BY_AGENT[picked.key] ?? []) : SUGGESTIONS;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });

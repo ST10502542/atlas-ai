@@ -68,7 +68,8 @@ export function pageText(items: PdfItem[]): string {
   if (cur) lines.push(cur);
   const kept = lines.map((l) => ({ ...l, text: l.text.replace(/\s+/g, " ").trim() })).filter((l) => l.text);
   const gaps = kept.slice(1).map((l, i) => kept[i].y - l.y).filter((g) => g > 0.5);
-  const unit = gaps.length ? Math.min(...gaps) : 0;
+  let unit = 0;
+  for (const g of gaps) if (!unit || g < unit) unit = g;
   return kept
     .map((l, i) => {
       if (!i) return l.text;

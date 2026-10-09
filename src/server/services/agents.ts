@@ -1,4 +1,5 @@
 import { eq, inArray } from "drizzle-orm";
+import { clean } from "@/lib/text";
 import { z } from "zod";
 import type { Ctx } from "@/server/context";
 import { agent, agentCollection, collection } from "@/server/db/schema";
@@ -6,9 +7,6 @@ import { tenant } from "@/server/db/tenant";
 import { notFound, validation } from "@/server/errors";
 import { assertCan } from "@/server/rbac";
 import { permittedCollectionIds } from "./access";
-
-// Strips C0/C1 control chars plus zero-width and bidi-override chars (spoofed names shown to members, hidden text in prompts).
-export const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/g, "");
 
 export const agentSchema = z.object({
   id: z.uuid(),
@@ -19,7 +17,6 @@ export const agentSchema = z.object({
   collectionIds: z.array(z.string().min(1)).max(100),
   enabled: z.boolean(),
 });
-export const agentIdSchema = z.object({ id: z.uuid() });
 
 const bound = (ctx: Ctx, agentId?: string) =>
   tenant(ctx).select({ agentId: agentCollection.agentId, collectionId: agentCollection.collectionId }, agentCollection, agentId ? eq(agentCollection.agentId, agentId) : undefined).all();

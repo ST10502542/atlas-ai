@@ -42,6 +42,15 @@ first run: npm install && npm run setup && npm run dev
 
 ## Lessons learned (append-only)
 <!-- - YYYY-MM-DD: <rule> (why: <what went wrong>) -->
-
-## Deeper docs
-- docs/architecture.md
+- 2026-10-09: Write files containing apostrophes/backticks with the Write/Edit tools, never Bash heredocs (why: heredocs with `'` abort the whole command in this harness; hit in nearly every slice).
+- 2026-10-09: Source files are CRLF; do multi-line replacements with the Edit tool, not sed/node string scripts (why: scripted replaces silently missed or duplicated code).
+- 2026-10-09: Run `npm run build`, not just typecheck, after touching server modules (why: `createRequire(import.meta.url)` passed vitest but broke the Turbopack bundle; resolve from `process.cwd()` instead).
+- 2026-10-09: `useEffect` callbacks use block bodies, never return a call's result (why: `scrollIntoView` returns a Promise in current Chrome → "destroy is not a function" crashed /chat).
+- 2026-10-09: Quotes shown as citations must be verbatim substrings of the source; never trim/strip words inside a quote (why: a heading-strip heuristic turned "No Employee may…" into "Employee may…").
+- 2026-10-09: One term-matching rule (`termMatches` + IDF weights) for FTS candidates, relevance gate, sentence selection and highlighting (why: mismatched stem/prefix rules made search drop "refunded" and chat quote the wrong sentences).
+- 2026-10-09: Anything snapshotted into stored JSON (citations, summaries) must be re-derived or cleared when its source (collection, location, content) can change (why: moving documents left stale collection names and summaries).
+- 2026-10-09: Pages read data only through services, never `tenant()` directly; every page/action/route calls the ctx check itself (why: layout-only auth and direct reads crept in).
+- 2026-10-09: When a spec says "cached result shown immediately", the backend contract must include a read-only getter (why: summaries needed `getSummary` added after the fact).
+- 2026-10-09: Menus that open dialogs: disable the menu's focus return for those items and place focus after the dialog/row settles (why: menu focus return blurred inputs/dialogs and focus fell to `<body>`).
+- 2026-10-09: After `npx shadcn add`, diff package.json — it may add unapproved packages (e.g. `cn`); `cn` lives in `src/lib/utils.ts`.
+- 2026-10-09: e2e: import `test`/`expect` from `tests/e2e/fixtures.ts` (per-test client IP); wait for `/chat/<id>` after a first answer before navigating; use unique names or fresh signup workspaces; never kill processes you didn't start.

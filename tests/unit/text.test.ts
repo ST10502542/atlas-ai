@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cosine, embedHash } from "@/server/rag/embed";
-import { coverage, hasStemHit, passes } from "@/server/rag/relevance";
+import { coverage, hasStemHit, idfWeights, passes } from "@/server/rag/relevance";
 import { stem, termMatches, terms, tokenize } from "@/server/rag/text";
 
 describe("text", () => {
@@ -58,5 +58,14 @@ describe("termMatches", () => {
     expect(passes(0.5, "hash-v1", undefined, false, false)).toBe(false);
     expect(passes(0.5, "hash-v1", undefined, false, true)).toBe(true);
     expect(passes(0.5, "hash-v1", undefined, true, false)).toBe(true);
+  });
+});
+
+describe("idfWeights", () => {
+  it("rare/unknown terms outweigh common ones, so a matched generic term alone fails the strict coverage gate", () => {
+    const w = idfWeights(["refund policy", "shipping policy", "returns policy", "vacation days"], ["policy", "privacy"]);
+    expect(w("privacy")).toBeGreaterThan(w("policy")); // df=0 -> max
+    expect(coverage(["privacy", "policy"], ["policy"], w)).toBeLessThan(0.35);
+    expect(coverage(["privacy", "policy"], ["privacy", "policy"], w)).toBe(1);
   });
 });

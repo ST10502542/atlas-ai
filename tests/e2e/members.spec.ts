@@ -77,7 +77,7 @@ test("AC-S5-4: invite -> new user joins the owner's workspace as member; link is
 
   // Joiner is a member of the owner's workspace; members cannot manage members.
   await joiner.page.goto("/members");
-  await expect(joiner.page.getByText("You don't have access to this page.")).toBeVisible();
+  await expect(joiner.page.getByText("You don't have access to this page")).toBeVisible();
 
   // Owner sees them, pending invite is gone.
   await owner.page.goto("/members");
@@ -118,14 +118,14 @@ test("AC-S5-4: an admin invite makes the new user an admin who can open /members
   const joiner = await acceptAsNew(browser, link);
   await joiner.page.goto("/members");
   await expect(joiner.page.getByRole("heading", { name: "Members" })).toBeVisible();
-  await expect(joiner.page.getByText("You don't have access to this page.")).toHaveCount(0);
+  await expect(joiner.page.getByText("You don't have access to this page")).toHaveCount(0);
 });
 
 test("AC-S5-5: owner changes a member's role; the new role takes effect", async ({ browser }) => {
   const owner = await signupOwner(browser);
   const joiner = await acceptAsNew(browser, await createInvite(owner.page));
   await joiner.page.goto("/members");
-  await expect(joiner.page.getByText("You don't have access to this page.")).toBeVisible();
+  await expect(joiner.page.getByText("You don't have access to this page")).toBeVisible();
 
   await owner.page.goto("/members");
   const trigger = owner.page.getByRole("combobox", { name: `Role for ${joiner.name}` });
@@ -145,7 +145,7 @@ test("AC-S5-5: owner changes a member's role; the new role takes effect", async 
   await owner.page.getByRole("option", { name: "Member" }).click();
   await expect(owner.page.getByText("Role updated")).toBeVisible();
   await joiner.page.goto("/members");
-  await expect(joiner.page.getByText("You don't have access to this page.")).toBeVisible();
+  await expect(joiner.page.getByText("You don't have access to this page")).toBeVisible();
 });
 
 test("AC-S5-5: remove member -> session gone; re-invite -> 'I have an account' -> joins again", async ({ browser }) => {
@@ -243,5 +243,5 @@ test("AC-S5-4/5: demo workspace shows invite and member controls disabled; a dem
   await member.getByRole("button", { name: "Sign in" }).click();
   await expect(member).toHaveURL(/\/chat$/);
   await member.goto("/members");
-  await expect(member.getByText("You don't have access to this page.")).toBeVisible();
+  await expect(member.getByText("You don't have access to this page")).toBeVisible();
 });

@@ -53,7 +53,7 @@ export function SearchView({ collections, q, collectionId, children }: { collect
           </Label>
           <Input ref={input} id="search-q" name="q" type="search" autoComplete="off" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder="Search your documents" className="h-10" />
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 [&>input]:absolute">
           <Label htmlFor="search-collection" className="label-meta text-xs leading-4">
             Collection
           </Label>

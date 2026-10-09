@@ -46,13 +46,13 @@ export function TextViewer({
         text
       ) : quoteOk ? (
         <>
-          {text.slice(0, cs)}
-          <span className={tint}>{text.slice(cs, qs)}</span>
+          <span className="text-muted-foreground">{text.slice(0, cs)}</span>
+          <span>{text.slice(cs, qs)}</span>
           <mark ref={ref} className="mark-passage">
             {text.slice(qs, qe)}
           </mark>
-          <span className={tint}>{text.slice(qe, ce)}</span>
-          {text.slice(ce)}
+          <span>{text.slice(qe, ce)}</span>
+          <span className="text-muted-foreground">{text.slice(ce)}</span>
         </>
       ) : (
         <>

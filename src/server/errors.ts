@@ -22,3 +22,4 @@ export const forbidden = () => new AppError("FORBIDDEN", "You don't have permiss
 export const conflict = (msg: string) => new AppError("CONFLICT", msg);
 export const validation = (fieldErrors: Record<string, string[]>, message = Object.values(fieldErrors).flat()[0] ?? "Invalid input") =>
   new AppError("VALIDATION", message, fieldErrors);
+export const isUnique = (e: unknown) => (e as { code?: string })?.code === "SQLITE_CONSTRAINT_UNIQUE";

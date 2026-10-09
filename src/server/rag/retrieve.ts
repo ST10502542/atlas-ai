@@ -1,7 +1,7 @@
-import { ftsCandidates, passageRows, vectorRows, type PassageRow } from "@/server/db/retrieval";
+import { chunkTexts, ftsCandidates, passageRows, vectorRows, type PassageRow } from "@/server/db/retrieval";
 import { cosine, embedHash, fromBlob, HASH_MODEL, ollamaModelId } from "./embed";
 import { aiStatus, ollamaEmbed } from "./ollama";
-import { coverage, hasStemHit, passes, RELEVANCE } from "./relevance";
+import { coverage, hasStemHit, idfWeights, passes, RELEVANCE, type Weigh } from "./relevance";
 import { contentTokens } from "./text";
 
 export type Passage = PassageRow & { score: number };
@@ -9,11 +9,14 @@ export type Passage = PassageRow & { score: number };
 const RRF_K = 60;
 const LIST = 50;
 
+/** IDF weights of the query terms over the caller's permitted ready chunks. Compute once per request and pass to retrieve and the answer builders. */
+export const queryWeights = (workspaceId: string, collectionIds: string[], qTerms: string[]): Weigh => idfWeights(chunkTexts(workspaceId, collectionIds), qTerms);
+
 /**
  * Hybrid retrieval inside the already-permitted collections: FTS + cosine fused with RRF, then the relevance gate.
  * Returns only passing passages, best first (<= TOP_K). Empty means "couldn't find".
  */
-export async function retrieve(workspaceId: string, collectionIds: string[], qTerms: string[], queryText: string, limit = RELEVANCE.TOP_K, loose = false): Promise<Passage[]> {
+export async function retrieve(workspaceId: string, collectionIds: string[], qTerms: string[], queryText: string, w: Weigh, limit = RELEVANCE.TOP_K, loose = false): Promise<Passage[]> {
   if (!collectionIds.length || !qTerms.length) return [];
   const fts = ftsCandidates(workspaceId, collectionIds, contentTokens(queryText), LIST);
 
@@ -39,7 +42,7 @@ export async function retrieve(workspaceId: string, collectionIds: string[], qTe
   const out: Passage[] = [];
   for (const p of passageRows(workspaceId, collectionIds, [...rrf.keys()])) {
     const toks = contentTokens(p.text);
-    if (passes(coverage(qTerms, toks), p.embedModel, cos.get(p.chunkId), loose, hasStemHit(qTerms, toks))) out.push({ ...p, score: rrf.get(p.chunkId)! });
+    if (passes(coverage(qTerms, toks, w), p.embedModel, cos.get(p.chunkId), loose, hasStemHit(qTerms, toks))) out.push({ ...p, score: rrf.get(p.chunkId)! });
   }
   return out.sort((a, b) => b.score - a.score || a.chunkId - b.chunkId).slice(0, limit);
 }
