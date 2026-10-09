@@ -242,9 +242,9 @@
   font-size: 0.75rem;
   line-height: 1;
   font-weight: 500;
-  padding: 0.2rem 0.35rem;
+  padding: 0.0625rem 0.35rem;
   margin-inline: 0.1rem;
-  vertical-align: 0.15em;
+  vertical-align: baseline;
   border-radius: var(--radius-sm);
   border: 1px solid var(--cite-border);
   background: var(--cite);

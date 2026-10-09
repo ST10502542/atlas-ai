@@ -14,7 +14,7 @@ export default defineConfig({
       UPLOAD_DIR: "./data/e2e-uploads",
       BETTER_AUTH_URL: "http://localhost:3100",
       BETTER_AUTH_SECRET: "e2e-secret-at-least-32-characters-long",
-      ASSISTANT_LLM: "off",
+      ATLAS_LLM: "extractive",
     },
   },
 });
