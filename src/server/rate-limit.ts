@@ -1,4 +1,5 @@
 import { AppError } from "@/server/errors";
+import { isDemoEmail } from "@/server/seed/constants";
 
 // Better Auth's limiter only guards its HTTP routes; our actions call auth.api directly, so they need their own.
 // shortcut: in-memory fixed window, per process; move to a shared store if the app ever runs multi-instance.
@@ -20,4 +21,15 @@ export function rateLimit(key: string, max: number, windowMs: number, now = Date
 export function release(key: string) {
   const entry = hits.get(key);
   if (entry && entry.count > 0) entry.count--;
+}
+
+/**
+ * Sign-in throttle keys. Reserve a slot synchronously BEFORE the (yielding) password check so a parallel burst cannot overshoot, and refund it on success:
+ * only failures stay counted. Per (ip, email) at 10 so a stranger cannot easily lock someone out, plus a per-email cap at 50
+ * because the client address is untrusted unless TRUST_PROXY is set. When the IP is unknown ("shared") only the per-email cap applies.
+ * The seeded demo accounts (public password) are exempt.
+ */
+export function signInKeys(ip: string, email: string) {
+  const perEmail = [`signin:${email}`, 50] as const;
+  return isDemoEmail(email) ? [] : ip === "shared" ? [perEmail] : ([[`signin:${ip}:${email}`, 10], perEmail] as const);
 }

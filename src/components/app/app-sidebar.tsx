@@ -36,7 +36,7 @@ const NAV: Item[] = [
   { label: "Collections", href: "/collections", icon: LibraryIcon, ready: true, admin: true },
   { label: "Agents", href: "/agents", icon: BotIcon, ready: false, admin: true },
   { label: "Usage", href: "/admin/usage", icon: ChartColumnIcon, ready: false, admin: true },
-  { label: "Members", href: "/members", icon: UsersIcon, ready: false, admin: true },
+  { label: "Members", href: "/members", icon: UsersIcon, ready: true, admin: true },
 ];
 
 /** `isAdmin` is the server-computed RBAC result (owner/admin); it only decides what to show. */

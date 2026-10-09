@@ -1,7 +1,5 @@
-import { redirect } from "next/navigation";
 import { Logo } from "@/components/app/logo";
 import { ThemeToggle } from "@/components/app/theme-toggle";
-import { requireCtx } from "@/server/context";
 
 /** Static specimen of a cited answer: explains the product without a marketing hero. */
 function Specimen() {
@@ -33,8 +31,6 @@ function Specimen() {
 }
 
 export default async function AuthLayout({ children }: LayoutProps<"/">) {
-  // Signed-in users have no business on /login or /signup.
-  if (await requireCtx().then(() => true, () => false)) redirect("/chat");
   return (
     <div className="grid min-h-svh flex-1 lg:grid-cols-2">
       <div className="flex flex-col">

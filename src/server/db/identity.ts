@@ -35,6 +35,7 @@ export const findInviteByHash = (tokenHash: string) =>
       id: invite.id,
       workspaceId: invite.workspaceId,
       workspaceName: workspace.name,
+      tokenHash: invite.tokenHash,
       role: invite.role,
       expiresAt: invite.expiresAt,
       usedAt: invite.usedAt,
