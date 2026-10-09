@@ -41,15 +41,34 @@ const isHeading = (para: string, hasNext: boolean) =>
   /^#/.test(para) ||
   (hasNext && !/^([-*+]|\d+[.)])\s/.test(para) && !/[.!?:;]["')\]]?$/.test(para) && para.length <= 80 && para.split(" ").length <= WORDS_IN_HEADING);
 
-type Sentence = { s: string; start: number; end: number; hits?: number }; // start/end: offsets in the raw passage text
+const FUNCTION_WORDS = new Set("is are to of with for and or the a an in on by must may will can should be that".split(" "));
+const VERBS = new Set("is are must may will can should be".split(" "));
+
+/** A glued first line is only a title if it is short, unpunctuated, ends on a content word and has no verb/modal (else it is wrapped prose). */
+const looksLikeTitle = (line: string) => {
+  const words = line.split(/\s+/).map((w) => w.toLowerCase());
+  const raw = line.split(/\s+/);
+  const titleCase = line.length <= 40 && raw.every((w, i) => /^[A-Z0-9]/.test(w) || (i > 0 && FUNCTION_WORDS.has(words[i])));
+  return (words.length <= 4 || titleCase) && !/[.!?:;,]$/.test(line) && !FUNCTION_WORDS.has(words[words.length - 1]) && !words.some((w) => VERBS.has(w));
+};
+
+export type Sentence = { s: string; start: number; end: number; hits?: number }; // start/end: offsets in the raw passage text
 
 /** Non-heading sentences, whitespace-collapsed for quoting, with their raw offsets so the source can highlight them. */
-const sentencesOf = (text: string): Sentence[] => {
+export const sentencesOf = (text: string): Sentence[] => {
   const paras = [...text.matchAll(/(?:[^\n]|\n(?![ \t]*\n))+/g)].map((m) => ({ raw: m[0], at: m.index })).filter((x) => x.raw.trim());
   return paras.flatMap(({ raw, at }, i) => {
-    const body = raw.trim();
+    let body = raw.trim();
     if (isHeading(body.replace(/\s+/g, " "), i < paras.length - 1)) return [];
-    const base = at + raw.indexOf(body);
+    let base = at + raw.indexOf(body);
+    // Peel heading lines glued directly above their body; the next line must start uppercase so hard-wrapped prose stays intact.
+    for (let nl = body.indexOf("\n"); nl > 0; nl = body.indexOf("\n")) {
+      const first = body.slice(0, nl).trim();
+      const next = body.slice(nl + 1).trimStart();
+      if (!/^[A-Z]/.test(next) || !looksLikeTitle(first) || !isHeading(first, true)) break;
+      base += body.length - next.length;
+      body = next;
+    }
     const out: Sentence[] = [];
     let from = 0;
     for (const m of [...body.matchAll(/(?<=[.!?])\s+/g), { index: body.length, 0: "" }]) {

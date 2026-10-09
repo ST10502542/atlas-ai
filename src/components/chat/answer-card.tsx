@@ -24,7 +24,7 @@ const MODE_LABEL: Record<string, string> = {
   "local-ai": "Local AI",
 };
 
-function SourceRow({ c }: { c: Extract<ViewCitation, { available: true }> }) {
+function SourceRow({ c, ns }: { c: Extract<ViewCitation, { available: true }>; ns: number[] }) {
   const { onClick } = useSourceLink(c);
   return (
     <Link
@@ -32,13 +32,30 @@ function SourceRow({ c }: { c: Extract<ViewCitation, { available: true }> }) {
       onClick={onClick}
       className="-mx-2 flex items-baseline gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
-      <span className="cite-chip">{c.n}</span>
+      <span className="cite-chip">{ns.join(", ")}</span>
       <span className="font-medium">{c.documentName}</span>
       <span className="font-mono text-muted-foreground">
         {sourceLocation(c)}
       </span>
     </Link>
   );
+}
+
+// One row per passage: citations sharing a chunk list all their chip numbers (row opens the first quote).
+function sourceRows(citations: ViewCitation[]) {
+  const rows: { c: ViewCitation; ns: number[] }[] = [];
+  const byChunk = new Map<string, { c: ViewCitation; ns: number[] }>();
+  for (const c of citations) {
+    const key = c.available ? `${c.documentId}:${c.chunkId}` : null;
+    const row = key && byChunk.get(key);
+    if (row) row.ns.push(c.n);
+    else {
+      const r = { c, ns: [c.n] };
+      rows.push(r);
+      if (key) byChunk.set(key, r);
+    }
+  }
+  return rows;
 }
 
 export function AnswerCard({ message, agentName, agentKey }: { message: AnswerMessage; agentName?: string | null; agentKey?: string }) {
@@ -86,10 +103,10 @@ export function AnswerCard({ message, agentName, agentKey }: { message: AnswerMe
         <section aria-label="Sources" className="space-y-2 border-t pt-3">
           <h3 className="label-meta">Sources</h3>
           <ol className="space-y-1">
-            {citations.map((c) => (
+            {sourceRows(citations).map(({ c, ns }) => (
               <li key={c.n}>
                 {c.available ? (
-                  <SourceRow c={c} />
+                  <SourceRow c={c} ns={ns} />
                 ) : (
                   <span className="-mx-2 flex items-baseline gap-2 px-2 py-1 text-sm text-muted-foreground">
                     <span className="cite-chip line-through opacity-60">

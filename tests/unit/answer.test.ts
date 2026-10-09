@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractiveAnswer, filterCitations } from "@/server/rag/answer";
+import { extractiveAnswer, filterCitations, sentencesOf } from "@/server/rag/answer";
 import type { Passage } from "@/server/rag/retrieve";
 import { escapeMd, terms } from "@/server/rag/text";
 import { ask } from "@/server/services/chat";
@@ -52,6 +52,13 @@ describe("extractive answer", () => {
   it("drops heading paragraphs when splitting", () => {
     const a = extractiveAnswer([passage("Refund Policy\n\nRefunds take 5 days.")], ["refund", "policy"]);
     expect(a.content).toBe('Here is what your documents say:\n\n- "Refunds take 5 days." [1]');
+  });
+
+  it.each([
+    "Employees must notify\nHR within five business days of any change.",
+    "The refund window for all customers is\nThirty days from the date of purchase.",
+  ])("hard-wrapped prose is not peeled as a heading: %s", (text) => {
+    expect(sentencesOf(text).map((x) => x.s)).toEqual([text.replace("\n", " ")]);
   });
 
   it.each([
