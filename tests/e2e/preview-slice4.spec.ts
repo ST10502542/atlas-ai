@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import type { Browser, Page } from "@playwright/test";
 
 // SLICE-4 acceptance: source preview + file route. Runs against the e2e server (port 3100, ATLAS_LLM=extractive, seeded demo).
 const run = Date.now().toString(36);

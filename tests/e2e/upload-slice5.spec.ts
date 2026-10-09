@@ -1,6 +1,7 @@
 import path from "node:path";
 import Database from "better-sqlite3";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import type { Browser, Page } from "@playwright/test";
 
 // SLICE-5 acceptance: upload UI, document list, delete. Runs against the e2e server (port 3100, ATLAS_LLM=extractive, seeded demo).
 const PW = "atlas-demo-2026";
@@ -131,16 +132,14 @@ test.describe("admin upload", () => {
     page.on("request", (r) => {
       if (r.method() === "POST" && r.url().includes("/api/documents")) posts.push(r.url());
     });
-    const before = await (async () => {
-      await page.goto("/documents");
-      return page.getByRole("row").count();
-    })();
+    await page.goto("/documents");
+    const key = uniq(); // own file names only: other tests upload into the shared demo workspace in parallel
 
     const cases: Array<[string, { name: string; mimeType: string; buffer: Buffer }, string]> = [
-      ["bad type", { name: `evil-${uniq()}.exe`, mimeType: "application/octet-stream", buffer: Buffer.from("MZ not allowed") }, "Unsupported file type"],
-      ["xlsx", { name: `sheet-${uniq()}.xlsx`, mimeType: "application/vnd.ms-excel", buffer: Buffer.from("x") }, "Unsupported file type"],
-      ["oversized", { name: `big-${uniq()}.txt`, mimeType: "text/plain", buffer: Buffer.alloc(25 * 1024 * 1024 + 1, 97) }, "Files must be between 1 byte and 25 MB"],
-      ["empty", { name: `empty-${uniq()}.txt`, mimeType: "text/plain", buffer: Buffer.alloc(0) }, "Files must be between 1 byte and 25 MB"],
+      ["bad type", { name: `evil-${key}.exe`, mimeType: "application/octet-stream", buffer: Buffer.from("MZ not allowed") }, "Unsupported file type"],
+      ["xlsx", { name: `sheet-${key}.xlsx`, mimeType: "application/vnd.ms-excel", buffer: Buffer.from("x") }, "Unsupported file type"],
+      ["oversized", { name: `big-${key}.txt`, mimeType: "text/plain", buffer: Buffer.alloc(25 * 1024 * 1024 + 1, 97) }, "Files must be between 1 byte and 25 MB"],
+      ["empty", { name: `empty-${key}.txt`, mimeType: "text/plain", buffer: Buffer.alloc(0) }, "Files must be between 1 byte and 25 MB"],
     ];
     for (const [label, file, msg] of cases) {
       const dialog = await pick(page, file);
@@ -151,7 +150,7 @@ test.describe("admin upload", () => {
     }
     expect(posts).toEqual([]);
     await page.goto("/documents");
-    expect(await page.getByRole("row").count()).toBe(before);
+    await expect(page.getByRole("row").filter({ hasText: key })).toHaveCount(0);
     await page.context().close();
   });
 
@@ -159,7 +158,7 @@ test.describe("admin upload", () => {
     const page = await loginAs(browser, "admin");
     const db = new Database(path.resolve("data/e2e.db"), { readonly: true });
     const colId = (db.prepare("select id from collection where name = 'Customer Support'").get() as { id: string }).id;
-    const count = () => (db.prepare("select count(*) as n from document").get() as { n: number }).n;
+    const count = () => (db.prepare("select count(*) as n from document where original_name in ('evil.exe','empty.txt')").get() as { n: number }).n;
     const before = count();
     const bad = await page.request.post(`/api/documents?collectionId=${colId}`, {
       multipart: { file: { name: "evil.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ") } },

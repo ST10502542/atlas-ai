@@ -1,6 +1,7 @@
 import path from "node:path";
 import Database from "better-sqlite3";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import type { Browser, Page } from "@playwright/test";
 
 // SLICE-6 acceptance: collections admin UI + permissions as a member experiences them. Demo workspace, ATLAS_LLM=extractive.
 const PW = "atlas-demo-2026";
@@ -100,6 +101,8 @@ async function seesDoc(member: Page, docId: string, fileName: string) {
 
 test.describe("collections admin", () => {
   test("AC-S6-1/2/3/4/5: create, duplicate error, rename, upload, all-members switch, member answer, revoke, delete", async ({ browser }) => {
+    // Genuinely long journey (~60 navigations, upload+ingest, 2 asks, delete) that exceeds 30s under parallel load.
+    test.setTimeout(120_000);
     const admin = await loginAs(browser, "admin");
     const member = await loginAs(browser, "member");
     const key = `zq${uniq()}`;

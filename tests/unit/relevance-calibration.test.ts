@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "@/server/context";
 import { findUserByEmail } from "@/server/db/identity";
 import { seedDemo } from "@/server/seed/demo";
+import { listVisible } from "@/server/services/agents";
 import { ask } from "@/server/services/chat";
 import { getForPreview } from "@/server/services/documents";
 
@@ -61,6 +62,17 @@ describe("relevance calibration against the demo docs", () => {
     expect(p.collectionName).toBeTruthy();
     expect(getForPreview(admin, c.documentId, c.chunkId, "0-99999").quoteStart).toBeNull();
     expect(getForPreview(admin, c.documentId, c.chunkId, "nope").quoteEnd).toBeNull();
+  });
+
+  it("AC-S8-4: Legal Agent asked the vacation question gets couldn't-find; HR Agent answers it", async () => {
+    const agents = Object.fromEntries(listVisible(admin).map((a) => [a.key, a.id]));
+    expect(Object.keys(agents).sort()).toEqual(["hr", "legal", "support", "technical"]);
+    const q = "How many vacation days do employees get?";
+    const legal = await ask(admin, { agentId: agents.legal, question: q });
+    expect(legal.message).toMatchObject({ answered: false, citations: [] });
+    const hr = await ask(admin, { agentId: agents.hr, question: q });
+    expect(hr.message.citations[0].documentName).toBe("Employee Handbook.docx");
+    expect(listVisible(member).map((a) => a.key).sort()).toEqual(["support", "technical"]); // AC-S8-5
   });
 
   it("member (no Legal/HR grant) gets couldn't-find for the vacation question", async () => {

@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { seedAgentPresets } from "@/server/agents/presets";
 import { auth } from "@/server/auth";
 export { demoExists } from "@/server/db/identity";
 import { createWorkspaceWithOwner, deleteUser, findUserByEmail } from "@/server/db/identity";
+import { tenant } from "@/server/db/tenant";
 import { isValidTimeZone } from "@/server/domain/dates";
 import { conflict, validation } from "@/server/errors";
 import { isDemoDomain } from "@/server/seed/constants";
@@ -59,5 +61,6 @@ export async function signupWithWorkspace(input: SignUpInput) {
     deleteUser(userId); // cascades to account and session
     throw e;
   }
+  seedAgentPresets(tenant({ workspaceId })); // no collections yet, so the agents start unbound (AC-S8-1)
   return { userId, workspaceId };
 }

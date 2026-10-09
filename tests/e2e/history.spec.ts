@@ -1,4 +1,5 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import type { Browser, Page } from "@playwright/test";
 
 // SLICE-8 acceptance (AC-S7-2..5): conversation history as a user experiences it.
 // Parallel-safe: list/order/rename/delete tests use a fresh signup workspace; demo-user tests locate rows by their own conversation id.

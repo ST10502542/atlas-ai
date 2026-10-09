@@ -1,6 +1,7 @@
 // Seeds the "Northwind Outfitters" demo workspace. Allowed raw-db user: only used to reset the demo.
 // Users go through Better Auth; everything else is inserted through the scoped tenant helper.
 import { and, eq, like, ne } from "drizzle-orm";
+import { seedAgentPresets } from "@/server/agents/presets";
 import { auth } from "@/server/auth";
 import { db } from "@/server/db";
 import { createWorkspaceWithOwner, findUserByEmail } from "@/server/db/identity";
@@ -59,6 +60,7 @@ export async function seedDemo({ name, slug, emailDomain, timezone = "America/Ne
       DEMO_COLLECTIONS.map((n) => ({ id: ids[n], name: n, nameKey: n.toLowerCase(), membersCanView: n === "Customer Support" })),
     );
     t.insertMany(collectionMember, [{ collectionId: ids.Engineering, userId: uid.member }]);
+    seedAgentPresets(t);
   });
 
   // 4. Demo documents, through the real upload service, ingested before we return

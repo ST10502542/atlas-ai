@@ -2,10 +2,14 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRunAction } from "@/hooks/use-run-action";
 import type { ViewCitation } from "@/lib/citations";
 import { ask } from "@/server/actions/chat";
+import { AgentBadge } from "./agent-mark";
+import { AgentPicker, type AgentOption } from "./agent-picker";
 import { AnswerCard } from "./answer-card";
 import { Composer } from "./composer";
 
@@ -18,6 +22,12 @@ export type ChatMessage = {
   citations: ViewCitation[];
 };
 
+const SUGGESTIONS_BY_AGENT: Record<string, string[]> = {
+  hr: ["How many vacation days do employees get?"],
+  legal: ["What is the notice period to terminate the agreement?"],
+  support: ["How long does standard shipping take?", "What is our refund policy?"],
+  technical: ["How do we roll back a deployment?"],
+};
 const SUGGESTIONS = [
   "What is our refund policy?",
   "How many vacation days do employees get?",
@@ -34,14 +44,27 @@ const YouAsked = ({ text }: { text: string }) => (
 export function ChatView({
   conversationId,
   initial,
+  agents,
+  agentName = null,
+  agentKey,
+  agentAvailable = true,
 }: {
   conversationId: string | null;
   initial: ChatMessage[];
+  agents: AgentOption[];
+  /** Name stored on an existing conversation (null = All documents). */
+  agentName?: string | null;
+  agentKey?: string;
+  /** False when the conversation's agent is disabled, hidden or deleted (known on load). */
+  agentAvailable?: boolean;
 }) {
   const [messages, setMessages] = useState(initial);
   const [convId, setConvId] = useState(conversationId);
   const [draft, setDraft] = useState("");
   const [asking, setAsking] = useState("");
+  const [agentId, setAgentId] = useState<string | null>(null); // chosen before the first question only
+  const [lockedName, setLockedName] = useState(agentName); // the conversation's agent once it exists
+  const [gone, setGone] = useState(!agentAvailable); // agent unavailable on load, or ask said NOT_FOUND for it
   const { pending, run } = useRunAction();
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -62,7 +85,13 @@ export function ChatView({
     setConvId(null);
     setDraft("");
     setAsking("");
+    setAgentId(null);
+    setLockedName(null);
+    setGone(false);
   }
+
+  const picked = agents.find((a) => a.id === agentId);
+  const suggestions = picked ? (SUGGESTIONS_BY_AGENT[picked.key] ?? []) : SUGGESTIONS;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
@@ -74,7 +103,13 @@ export function ChatView({
     setAsking(q);
     const myEpoch = epoch;
     // On failure useRunAction toasts the message (validation, rate limit, not found) and the draft stays in the composer.
-    run(() => ask({ conversationId: convId ?? undefined, question: q }), {
+    run(() => ask({ conversationId: convId ?? undefined, agentId: convId ? undefined : agentId, question: q }), {
+      onError: (e) => {
+        // An existing conversation's agent was disabled, unbound or hidden: explain it instead of a bare toast.
+        if (e.code !== "NOT_FOUND" || !convId || !lockedName) return;
+        setGone(true);
+        return true;
+      },
       onOk: (d) => {
         if (myEpoch !== epochRef.current) return;
         setMessages((m) => [
@@ -96,12 +131,20 @@ export function ChatView({
             citations: d.message.citations,
           },
         ]);
+        if (!convId) setLockedName(picked?.name ?? null);
         if (!convId) startNav(() => router.replace(`/chat/${d.conversationId}`));
         setConvId(d.conversationId);
         setDraft("");
         setAsking("");
       },
     });
+  }
+
+  // The old thread stays as it is; the question moves to a fresh All-documents chat.
+  function continueWithout() {
+    const q = draft.trim();
+    if (!q || pending) return;
+    run(() => ask({ question: q }), { onOk: (d) => router.push(`/chat/${d.conversationId}`) });
   }
 
   return (
@@ -115,15 +158,18 @@ export function ChatView({
                   Ask anything about your company&apos;s documents.
                 </h1>
                 <p className="text-base text-muted-foreground">
-                  Answers cite the page they came from.
+                  {picked
+                    ? `${picked.name}: ${picked.description} Answers cite the page they came from.`
+                    : "Searches every document you can access. Answers cite the page they came from."}
                 </p>
               </div>
+              {suggestions.length > 0 && (
               <section aria-labelledby="try-heading" className="space-y-2">
                 <h2 id="try-heading" className="label-meta">
                   Try asking
                 </h2>
                 <ul className="divide-y border-y">
-                  {SUGGESTIONS.map((s) => (
+                  {suggestions.map((s) => (
                     <li key={s}>
                       <button
                         type="button"
@@ -136,13 +182,14 @@ export function ChatView({
                   ))}
                 </ul>
               </section>
+              )}
             </>
           )}
           {messages.map((m) =>
             m.role === "user" ? (
               <YouAsked key={m.id} text={m.content} />
             ) : (
-              <AnswerCard key={m.id} message={m} />
+              <AnswerCard key={m.id} message={m} agentName={convId ? lockedName : null} agentKey={agentKey ?? picked?.key} />
             ),
           )}
           {pending && asking && (
@@ -158,8 +205,34 @@ export function ChatView({
           )}
           <div ref={endRef} />
         </div>
-        <div className="sticky bottom-0 bg-background pb-4">
+        <div className="sticky bottom-0 space-y-3 bg-background pb-4">
+          {gone && (
+            <div role="alert" className="surface space-y-3 p-4">
+              <p className="text-sm">
+                <span className="font-medium">{lockedName} is no longer available to you.</span>{" "}
+                <span className="text-muted-foreground">
+                  An admin may have turned it off or changed its collections. This chat can&apos;t continue with it.
+                </span>
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" size="sm" onClick={continueWithout} disabled={pending || !draft.trim()}>
+                  Ask in a new chat without the agent
+                </Button>
+                <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/chat" />}>
+                  Start a new chat
+                </Button>
+              </div>
+              {!draft.trim() && <p className="text-xs text-muted-foreground">Type your question below first.</p>}
+            </div>
+          )}
           <Composer
+            leading={
+              convId ? (
+                <AgentBadge name={lockedName} agentKey={agentKey ?? picked?.key} />
+              ) : agents.length ? (
+                <AgentPicker agents={agents} value={agentId} onChange={setAgentId} disabled={pending} />
+              ) : undefined
+            }
             value={draft}
             onChange={setDraft}
             onSubmit={() => send(draft)}

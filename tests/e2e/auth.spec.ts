@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
 
 const run = Date.now().toString(36);
 const pw = "atlas-demo-2026";

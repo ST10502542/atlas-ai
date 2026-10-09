@@ -1,6 +1,9 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import type { Browser, Page } from "@playwright/test";
 
 // SLICE-7 acceptance (AC-S5-4, AC-S5-5): invites and members as users experience them. Every test makes its own workspace.
+// Signup/join redirect is slow under full-suite load; wait on the navigation itself, with headroom.
+const JOIN_MS = 30_000;
 const PW = "password-1234";
 const uniq = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.replace(/[^a-z0-9]/g, "");
 
@@ -49,7 +52,7 @@ async function acceptAsNew(browser: Browser, link: string, tag = uniq()) {
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(PW);
   await page.getByRole("button", { name: "Create account and join" }).click();
-  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page).toHaveURL(/\/chat$/, { timeout: JOIN_MS });
   return { page, email, name: `Mia ${tag}` };
 }
 
@@ -106,7 +109,7 @@ test("AC-S5-4 (failure): invite form validates and does not consume the invite",
   // Still usable afterwards.
   await page.locator("#password").fill(PW);
   await page.getByRole("button", { name: "Create account and join" }).click();
-  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page).toHaveURL(/\/chat$/, { timeout: JOIN_MS });
 });
 
 test("AC-S5-4: an admin invite makes the new user an admin who can open /members", async ({ browser }) => {
@@ -152,6 +155,9 @@ test("AC-S5-5: remove member -> session gone; re-invite -> 'I have an account' -
   await owner.page.goto("/members");
   await owner.page.getByRole("button", { name: `Remove ${joiner.name}` }).click();
   await owner.page.getByRole("button", { name: "Remove member" }).click();
+  // The action resolved (toast), its transaction is committed, and the refreshed table no longer lists the member.
+  await expect(owner.page.getByText("Member removed")).toBeVisible();
+  await expect(owner.page.getByRole("dialog")).toHaveCount(0);
   await expect(memberRow(owner.page, joiner.email)).toHaveCount(0);
 
   // Removed member loses access on their next request.
@@ -177,7 +183,7 @@ test("AC-S5-5: remove member -> session gone; re-invite -> 'I have an account' -
 
   await joiner.page.locator("#password").fill(PW);
   await joiner.page.getByRole("button", { name: "Sign in and join" }).click();
-  await expect(joiner.page).toHaveURL(/\/chat$/);
+  await expect(joiner.page).toHaveURL(/\/chat$/, { timeout: JOIN_MS });
   await expect(joiner.page.getByText(owner.company).first()).toBeVisible();
 
   // Link is now used.

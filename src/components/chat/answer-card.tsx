@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useSourceLink } from "@/components/documents/source-panel";
 import { citationHref, type ViewCitation } from "@/lib/citations";
+import { AgentBadge } from "./agent-mark";
 import { CitationChip, sourceLocation } from "./citation-chip";
 
 export type AnswerMessage = {
@@ -34,7 +35,7 @@ function SourceRow({ c }: { c: Extract<ViewCitation, { available: true }> }) {
   );
 }
 
-export function AnswerCard({ message }: { message: AnswerMessage }) {
+export function AnswerCard({ message, agentName, agentKey }: { message: AnswerMessage; agentName?: string | null; agentKey?: string }) {
   const { content, mode, answered, citations } = message;
   const byN = new Map(citations.map((c) => [c.n, c]));
   return (
@@ -65,7 +66,9 @@ export function AnswerCard({ message }: { message: AnswerMessage }) {
       </div>
       {answered === false && (
         <p className="text-sm text-muted-foreground">
-          Try rephrasing, or ask about a different document or collection.
+          {agentName
+            ? `${agentName} only searches its own collections. Start a new chat with All documents or another agent.`
+            : "Try rephrasing, or ask about a different document or collection."}
         </p>
       )}
       {citations.length > 0 && (
@@ -89,11 +92,21 @@ export function AnswerCard({ message }: { message: AnswerMessage }) {
           </ol>
         </section>
       )}
-      {mode && (
-        <p className="label-meta">
-          <span className="sr-only">Answer mode: </span>
-          {MODE_LABEL[mode] ?? mode}
-        </p>
+      {(mode || agentName) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {agentName && (
+            <span className="inline-flex items-center gap-1.5 text-xs">
+              <span className="sr-only">Answered by </span>
+              <AgentBadge name={agentName} agentKey={agentKey} />
+            </span>
+          )}
+          {mode && (
+            <p className="label-meta">
+              <span className="sr-only">Answer mode: </span>
+              {MODE_LABEL[mode] ?? mode}
+            </p>
+          )}
+        </div>
       )}
     </article>
   );

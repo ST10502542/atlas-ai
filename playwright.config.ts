@@ -15,6 +15,7 @@ export default defineConfig({
       BETTER_AUTH_URL: "http://localhost:3100",
       BETTER_AUTH_SECRET: "e2e-secret-at-least-32-characters-long",
       ATLAS_LLM: "extractive",
+      TRUST_PROXY: "true", // tests send a per-test x-forwarded-for (tests/e2e/fixtures.ts)
     },
   },
 });

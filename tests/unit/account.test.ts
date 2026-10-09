@@ -1,7 +1,7 @@
 import { count, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { db } from "@/server/db";
-import { account, member, user, workspace } from "@/server/db/schema";
+import { account, agent, agentCollection, member, user, workspace } from "@/server/db/schema";
 import { signupWithWorkspace } from "@/server/services/account";
 
 const counts = () => ({
@@ -26,6 +26,12 @@ describe("signupWithWorkspace", () => {
     const acc = db.select().from(account).where(eq(account.userId, userId)).get();
     expect(acc?.password).toBeTruthy();
     expect(acc?.password).not.toBe(valid.password);
+  });
+
+  it("seeds the 4 agents with no collections (AC-S8-1)", async () => {
+    const { workspaceId } = await signupWithWorkspace({ ...valid, email: "agents@example.com" });
+    expect(db.select({ k: agent.key }).from(agent).where(eq(agent.workspaceId, workspaceId)).all().map((a) => a.k).sort()).toEqual(["hr", "legal", "support", "technical"]);
+    expect(db.select().from(agentCollection).where(eq(agentCollection.workspaceId, workspaceId)).all()).toEqual([]);
   });
 
   it("rejects a duplicate email and creates nothing", async () => {

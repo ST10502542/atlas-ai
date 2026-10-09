@@ -2,7 +2,7 @@ import { asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Citation, ViewCitation } from "@/lib/citations";
 import type { Ctx } from "@/server/context";
-import { agent, agentCollection, askEvent, conversation, document, message } from "@/server/db/schema";
+import { agent, askEvent, conversation, document, message } from "@/server/db/schema";
 import { tenant } from "@/server/db/tenant";
 import { AppError, notFound, validation } from "@/server/errors";
 import { extractiveAnswer } from "@/server/rag/answer";
@@ -11,6 +11,7 @@ import { retrieve } from "@/server/rag/retrieve";
 import { terms } from "@/server/rag/text";
 import { rateLimit } from "@/server/rate-limit";
 import { permittedCollectionIds } from "./access";
+import { listVisible, resolveAgent } from "./agents";
 
 export const askSchema = z.object({
   conversationId: z.uuid().optional(),
@@ -42,11 +43,9 @@ export async function ask(ctx: Ctx, raw: AskInput) {
   let agentName: string | null = null;
   let ids = permittedCollectionIds(ctx);
   if (agentId) {
-    const a = t.select({ name: agent.name }, agent, eq(agent.id, agentId), eq(agent.enabled, true)).get();
-    if (!a) throw notFound();
+    const a = resolveAgent(ctx, agentId); // NOT_FOUND unless enabled and visible to this user
     agentName = a.name;
-    const allowed = new Set(t.select({ id: agentCollection.collectionId }, agentCollection, eq(agentCollection.agentId, agentId)).all().map((r) => r.id));
-    ids = ids.filter((id) => allowed.has(id));
+    ids = a.collectionIds; // already bound and permitted
   }
 
   // Follow-up: a very short question borrows the previous user question.
@@ -100,8 +99,11 @@ export async function ask(ctx: Ctx, raw: AskInput) {
 /** Owner-only read. Citations to documents that are gone, not ready or no longer permitted become `available: false` with no name. */
 export function getConversation(ctx: Ctx, id: string) {
   const t = tenant(ctx);
-  const conv = t.select({ id: conversation.id, title: conversation.title, agentName: conversation.agentName }, conversation, eq(conversation.id, id), eq(conversation.userId, ctx.userId)).get();
+  const conv = t.select({ id: conversation.id, title: conversation.title, agentId: conversation.agentId, agentName: conversation.agentName }, conversation, eq(conversation.id, id), eq(conversation.userId, ctx.userId)).get();
   if (!conv) throw notFound();
+  // agentKey: preset key (stable colour). agentAvailable: no agent, or it is enabled and visible to the viewer (5.6).
+  const agentKey = conv.agentId ? (t.select({ key: agent.key }, agent, eq(agent.id, conv.agentId)).get()?.key ?? null) : null;
+  const agentAvailable = conv.agentName ? !!conv.agentId && listVisible(ctx).some((a) => a.id === conv.agentId) : true;
   const rows = t
     .select({ id: message.id, role: message.role, content: message.content, mode: message.mode, answered: message.answered, citationsJson: message.citationsJson }, message, eq(message.conversationId, id))
     .orderBy(asc(message.createdAt), asc(sql`${message}.rowid`))
@@ -118,6 +120,8 @@ export function getConversation(ctx: Ctx, id: string) {
     id: conv.id,
     title: conv.title,
     agentName: conv.agentName,
+    agentKey,
+    agentAvailable,
     messages: parsed.map(({ r, cites }) => ({
       id: r.id,
       role: r.role,

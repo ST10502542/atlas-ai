@@ -16,5 +16,5 @@ export default async function ConversationPage({ params }: PageProps<"/chat/[con
     if (e instanceof AppError && e.code === "NOT_FOUND") notFound();
     throw e;
   }
-  return <ChatView key={c.id} conversationId={c.id} initial={c.messages as ChatMessage[]} />;
+  return <ChatView key={c.id} conversationId={c.id} initial={c.messages as ChatMessage[]} agents={[]} agentName={c.agentName} agentKey={c.agentKey ?? undefined} agentAvailable={c.agentAvailable} />;
 }
