@@ -38,15 +38,15 @@ export function vectorRows(workspaceId: string, collectionIds: string[]) {
     .all(...scopeArgs(workspaceId, collectionIds)) as { id: number; embedding: Buffer; embedModel: string }[];
 }
 
-export type PassageRow = { chunkId: number; documentId: string; documentName: string; page: number | null; ord: number; charStart: number; text: string; embedModel: string };
+export type PassageRow = { chunkId: number; documentId: string; documentName: string; collectionName: string; page: number | null; ord: number; charStart: number; text: string; embedModel: string };
 
 /** Passage details for ids already ranked; re-applies the full scope so an id can never smuggle in a foreign row. */
 export function passageRows(workspaceId: string, collectionIds: string[], chunkIds: number[]): PassageRow[] {
   if (!chunkIds.length || !collectionIds.length) return [];
   return db.$client
     .prepare(
-      `SELECT c.id AS chunkId, c.document_id AS documentId, d.original_name AS documentName, c.page AS page, c.ord AS ord, c.char_start AS charStart, c.text AS text, c.embed_model AS embedModel
-       FROM chunk c JOIN document d ON d.id = c.document_id WHERE ${scope(collectionIds)} AND c.id IN (${chunkIds.map(() => "?").join(",")})`,
+      `SELECT c.id AS chunkId, c.document_id AS documentId, d.original_name AS documentName, col.name AS collectionName, c.page AS page, c.ord AS ord, c.char_start AS charStart, c.text AS text, c.embed_model AS embedModel
+       FROM chunk c JOIN document d ON d.id = c.document_id JOIN collection col ON col.id = d.collection_id WHERE ${scope(collectionIds)} AND c.id IN (${chunkIds.map(() => "?").join(",")})`,
     )
     .all(...scopeArgs(workspaceId, collectionIds), ...chunkIds) as PassageRow[];
 }

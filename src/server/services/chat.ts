@@ -128,3 +128,28 @@ export function getConversation(ctx: Ctx, id: string) {
     })),
   };
 }
+
+export const renameSchema = z.object({ id: z.uuid(), title: z.string().trim().min(1, "Enter a title").max(80, "Titles can be at most 80 characters") });
+export const deleteSchema = z.object({ id: z.uuid() });
+const LIST_CAP = 100; // shortcut: newest 100 only, add a cursor when users have more
+
+/** Owner-only list, newest activity first. */
+export function listConversations(ctx: Ctx) {
+  return tenant(ctx)
+    .select({ id: conversation.id, title: conversation.title, agentName: conversation.agentName, updatedAt: conversation.updatedAt }, conversation, eq(conversation.userId, ctx.userId))
+    .orderBy(desc(conversation.updatedAt), desc(sql`${conversation}.rowid`))
+    .limit(LIST_CAP)
+    .all();
+}
+
+export function renameConversation(ctx: Ctx, raw: z.input<typeof renameSchema>) {
+  const { id, title } = renameSchema.parse(raw);
+  const row = tenant(ctx).update(conversation, id, { title }, eq(conversation.userId, ctx.userId));
+  return { id: row.id, title: row.title };
+}
+
+export function deleteConversation(ctx: Ctx, raw: z.input<typeof deleteSchema>) {
+  const { id } = deleteSchema.parse(raw);
+  tenant(ctx).remove(conversation, id, eq(conversation.userId, ctx.userId)); // messages cascade
+  return { id };
+}

@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { XIcon } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { citationHref, type Citation } from "@/lib/citations";
@@ -86,7 +87,9 @@ function Body({
             <XIcon />
           </Button>
         )}
-        <p className="label-meta">{where(c)}</p>
+        <p className="label-meta">
+          {c.collectionName ? `${c.collectionName} · ${where(c)}` : where(c)}
+        </p>
         <Link
           href={citationHref(c)}
           className="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -106,6 +109,13 @@ function Body({
 
 export function SourcePanelProvider({ children }: { children: ReactNode }) {
   const [current, setCurrent] = useState<Citation | null>(null);
+  // Close when the open conversation changes (id->id, id->/chat). Keep it on the first-answer /chat -> /chat/<id> move.
+  const convId = /^\/chat\/([^/]+)/.exec(usePathname())?.[1] ?? null;
+  const [prevConv, setPrevConv] = useState(convId);
+  if (convId !== prevConv) {
+    setPrevConv(convId);
+    if (prevConv !== null) setCurrent(null);
+  }
   const opener = useRef<HTMLElement | null>(null);
   const panel = useRef<HTMLElement>(null);
   const wide = useMedia("(min-width: 1280px)");

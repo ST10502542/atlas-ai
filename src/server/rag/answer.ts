@@ -13,6 +13,7 @@ export const toCitation = (n: number, p: Passage, q?: { start: number; end: numb
   chunkId: p.chunkId,
   documentId: p.documentId,
   documentName: p.documentName,
+  collectionName: p.collectionName,
   page: p.page,
   ord: p.ord,
   ...(q && { quoteStart: p.charStart + q.start, quoteEnd: p.charStart + q.end }), // absolute in the document text

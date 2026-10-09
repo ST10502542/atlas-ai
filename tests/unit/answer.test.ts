@@ -5,7 +5,7 @@ import { escapeMd, terms } from "@/server/rag/text";
 import { ask } from "@/server/services/chat";
 import { makeCollection, makeWorkspace, uploadAndIngest } from "../helpers";
 
-const passage = (text: string, chunkId = 1): Passage => ({ chunkId, documentId: "d" + chunkId, documentName: `Doc ${chunkId}.txt`, page: null, ord: 0, charStart: 0, text, embedModel: "hash-v1", score: 1 });
+const passage = (text: string, chunkId = 1): Passage => ({ chunkId, documentId: "d" + chunkId, documentName: `Doc ${chunkId}.txt`,  collectionName: "c", page: null, ord: 0, charStart: 0, text, embedModel: "hash-v1", score: 1 });
 
 describe("extractive answer", () => {
   it("quotes only retrieved text, collapses whitespace, cites every bullet", () => {

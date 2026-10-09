@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ConversationList, type ConversationItem } from "@/components/chat/conversation-list";
 import { Logo } from "@/components/app/logo";
 import {
   Sidebar,
@@ -40,7 +41,7 @@ const NAV: Item[] = [
 ];
 
 /** `isAdmin` is the server-computed RBAC result (owner/admin); it only decides what to show. */
-export function AppSidebar({ isAdmin }: { isAdmin: boolean }) {
+export function AppSidebar({ isAdmin, conversations }: { isAdmin: boolean; conversations: ConversationItem[] }) {
   const pathname = usePathname();
   return (
     <Sidebar collapsible="icon">
@@ -58,7 +59,7 @@ export function AppSidebar({ isAdmin }: { isAdmin: boolean }) {
                   {ready ? (
                     <SidebarMenuButton
                       tooltip={label}
-                      isActive={pathname === href || pathname.startsWith(`${href}/`)}
+                      isActive={href === "/chat" ? pathname === "/chat" : pathname === href || pathname.startsWith(`${href}/`)}
                       render={<Link href={href} />}
                     >
                       <Icon />
@@ -78,6 +79,7 @@ export function AppSidebar({ isAdmin }: { isAdmin: boolean }) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        <ConversationList conversations={conversations} />
       </SidebarContent>
       <SidebarRail />
     </Sidebar>

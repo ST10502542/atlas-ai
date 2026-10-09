@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { db } from "@/server/db";
-import { askEvent, conversation, document, message } from "@/server/db/schema";
+import { askEvent, collection, conversation, document, message } from "@/server/db/schema";
 import { tenant } from "@/server/db/tenant";
-import { ask, askSchema, getConversation } from "@/server/services/chat";
+import { ask, askSchema, deleteConversation, getConversation, listConversations, renameConversation } from "@/server/services/chat";
 import { addMember, makeCollection, makeWorkspace, uploadAndIngest } from "../helpers";
 
 const TEXT = "Walrus feeding happens at dawn and dusk every single day.";
@@ -66,5 +66,63 @@ describe("ask", () => {
     const r = await ask(ws.ctx, { question: Q });
     tenant(ws.ctx).remove(document, docId);
     expect(getConversation(ws.ctx, r.conversationId).messages[1].citations[0]).toEqual({ n: 1, available: false });
+  });
+});
+
+describe("conversation history", () => {
+  it("lists only own conversations, newest first; rename and delete are owner-only", async () => {
+    const ws = makeWorkspace();
+    const admin = addMember(ws, "admin");
+    const a = await ask(ws.ctx, { question: "first walrus question" });
+    const b = await ask(ws.ctx, { question: "second walrus question" });
+    await ask(admin.ctx, { question: "admin question" });
+    expect(listConversations(ws.ctx).map((c) => c.id)).toEqual([b.conversationId, a.conversationId]);
+    expect(listConversations(ws.ctx)[0]).toMatchObject({ title: "second walrus question", agentName: null });
+
+    expect(() => renameConversation(admin.ctx, { id: a.conversationId, title: "x" })).toThrowError(/Not found/);
+    expect(() => deleteConversation(admin.ctx, { id: a.conversationId })).toThrowError(/Not found/);
+    expect(() => renameConversation(ws.ctx, { id: a.conversationId, title: "  " })).toThrow();
+
+    expect(renameConversation(ws.ctx, { id: a.conversationId, title: " Renamed " })).toEqual({ id: a.conversationId, title: "Renamed" });
+    expect(listConversations(ws.ctx).map((c) => c.id)).toEqual([b.conversationId, a.conversationId]); // rename keeps order
+
+    deleteConversation(ws.ctx, { id: a.conversationId });
+    expect(listConversations(ws.ctx).map((c) => c.id)).toEqual([b.conversationId]);
+    expect(db.select().from(message).where(eq(message.conversationId, a.conversationId)).all()).toHaveLength(0);
+    expect(() => getConversation(ws.ctx, a.conversationId)).toThrowError(/Not found/);
+  });
+
+  it("follow-up merges the previous question's terms only for short questions", async () => {
+    const ws = makeWorkspace();
+    const col = makeCollection(ws).id;
+    await uploadAndIngest(ws.ctx, col, "w.txt", TEXT);
+    await uploadAndIngest(ws.ctx, col, "o.txt", "Otters sleep holding hands in the river every night.");
+    const first = await ask(ws.ctx, { question: Q });
+    const short = await ask(ws.ctx, { conversationId: first.conversationId, question: "and at dusk?" });
+    expect(short.message.citations[0].documentName).toBe("w.txt");
+    const long = await ask(ws.ctx, { conversationId: first.conversationId, question: "where do otters sleep every night river hands" });
+    expect(long.message.citations.map((c) => c.documentName)).toEqual(["o.txt"]);
+  });
+
+  it("citations carry collectionName", async () => {
+    const ws = makeWorkspace();
+    await uploadAndIngest(ws.ctx, makeCollection(ws).id, "w.txt", TEXT);
+    const r = await ask(ws.ctx, { question: Q });
+    const col = tenant(ws.ctx).list(collection)[0];
+    expect(r.message.citations[0].collectionName).toBe(col.name);
+    expect(getConversation(ws.ctx, r.conversationId).messages[1].citations[0]).toMatchObject({ collectionName: col.name });
+  });
+
+  it("revoked collection access hides the citation's collection and document names on reopen", async () => {
+    const ws = makeWorkspace();
+    const mem = addMember(ws, "member");
+    const col = makeCollection(ws, "Secret Payroll", true);
+    await uploadAndIngest(ws.ctx, col.id, "w.txt", TEXT);
+    const r = await ask(mem.ctx, { question: Q });
+    expect(r.message.citations[0].collectionName).toBe("Secret Payroll");
+    tenant(ws.ctx).update(collection, col.id, { membersCanView: false });
+    const reopened = getConversation(mem.ctx, r.conversationId);
+    expect(reopened.messages[1].citations[0]).toEqual({ n: 1, available: false });
+    expect(JSON.stringify(reopened)).not.toContain("Secret Payroll");
   });
 });

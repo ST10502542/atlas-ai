@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRunAction } from "@/hooks/use-run-action";
 import type { ViewCitation } from "@/lib/citations";
@@ -44,6 +45,25 @@ export function ChatView({
   const { pending, run } = useRunAction();
   const endRef = useRef<HTMLDivElement>(null);
 
+  // After the first answer we router.replace to /chat/<id>. A click on any <Link href="/chat"> (nav item or
+  // New chat) before that lands supersedes it: the router stays on /chat and reuses this instance, with the
+  // old thread. So "answered, still on /chat, navigation no longer in flight" means the user went back: reset.
+  const router = useRouter();
+  const pathname = usePathname();
+  const [navigating, startNav] = useTransition();
+  const [epoch, setEpoch] = useState(0); // bumped on reset so a late answer to a pre-reset question is ignored
+  const epochRef = useRef(epoch);
+  useEffect(() => {
+    epochRef.current = epoch;
+  }, [epoch]);
+  if (convId && conversationId === null && pathname === "/chat" && !navigating) {
+    setEpoch(epoch + 1);
+    setMessages([]);
+    setConvId(null);
+    setDraft("");
+    setAsking("");
+  }
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [messages.length, pending]);
@@ -52,9 +72,11 @@ export function ChatView({
     const q = question.trim();
     if (!q || pending) return;
     setAsking(q);
+    const myEpoch = epoch;
     // On failure useRunAction toasts the message (validation, rate limit, not found) and the draft stays in the composer.
     run(() => ask({ conversationId: convId ?? undefined, question: q }), {
       onOk: (d) => {
+        if (myEpoch !== epochRef.current) return;
         setMessages((m) => [
           ...m,
           {
@@ -74,8 +96,7 @@ export function ChatView({
             citations: d.message.citations,
           },
         ]);
-        if (!convId)
-          window.history.replaceState(null, "", `/chat/${d.conversationId}`);
+        if (!convId) startNav(() => router.replace(`/chat/${d.conversationId}`));
         setConvId(d.conversationId);
         setDraft("");
         setAsking("");
