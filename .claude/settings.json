@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(**/.env)",
+      "Edit(**/.env.local)",
+      "Edit(**/.env.development)",
+      "Edit(**/.env.production)",
+      "Edit(**/.env.test)",
+      "Edit(**/*.key)",
+      "Edit(**/*.pem)",
+      "Edit(**/secrets.json)",
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.production)",
+      "Read(**/*.key)",
+      "Read(**/*.pem)",
+      "Read(**/secrets.json)",
+      "Bash(git push:*)"
+    ]
+  }
+}

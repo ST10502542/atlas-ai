@@ -1,0 +1,10 @@
+
+# --- Software Factory: secrets never enter git ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets.json
+# factory handoff files (per-run scratch)
+.pipeline/
