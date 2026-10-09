@@ -34,6 +34,20 @@ const SUGGESTIONS = [
   "How do we roll back a deployment?",
 ];
 
+// Mounted only while a question is pending, so it resets per question.
+function SlowHint() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 6000);
+    return () => clearTimeout(t);
+  }, []);
+  return slow ? (
+    <p aria-live="polite" className="text-sm text-muted-foreground">
+      Still working. The first answer after the AI model starts can take up to half a minute.
+    </p>
+  ) : null;
+}
+
 const YouAsked = ({ text }: { text: string }) => (
   <div className="space-y-1">
     <p className="label-meta">You asked</p>
@@ -197,6 +211,7 @@ export function ChatView({
               <YouAsked text={asking} />
               <div aria-busy="true" className="space-y-3">
                 <p className="label-meta">Searching your documents</p>
+                <SlowHint key={asking} />
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-[92%]" />
                 <Skeleton className="h-4 w-[64%]" />

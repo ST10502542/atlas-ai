@@ -1,5 +1,7 @@
 import type { Citation } from "@/lib/citations";
 import type { Passage } from "./retrieve";
+import { aiStatus, ollamaChat, type ChatMessage } from "./ollama";
+import { buildMessages } from "./prompts";
 import { coverage } from "./relevance";
 import { escapeMd, terms } from "./text";
 
@@ -84,4 +86,47 @@ export function extractiveAnswer(passages: Passage[], qTerms: string[]) {
     answered: true,
     citations: picked.map(({ p, quotes }, i) => toCitation(i + 1, p, quotes.reduce((a, b) => ((b.hits ?? 0) > (a.hits ?? 0) ? b : a)))),
   };
+}
+
+const MAX_LLM_TEXT = 4000;
+
+/**
+ * Model output is untrusted and, unlike document text, is not escaped. Drops <think> blocks, angle brackets, every markdown
+ * link/image (a link whose text is just a number becomes a plain [n]) and every [n] outside 1..k. null = over the size cap.
+ */
+export function cleanModelText(raw: string, k: number): string | null {
+  const text = raw.replace(/<think>[\s\S]*?(<\/think>|$)/gi, "").trim();
+  if (text.length > MAX_LLM_TEXT) return null;
+  const noLinks = text
+    .replace(/[<>]/g, "")
+    .replace(/!?\[([^\]\n]{0,200})\]\([^)\n]{0,2000}\)/g, (_, t: string) => (/^\d{1,6}$/.test(t.trim()) ? `[${t.trim()}]` : t));
+  return filterCitations(noLinks, k).trim();
+}
+
+export type LocalAnswer = { notFound: true } | { notFound: false; content: string; cited: number[] };
+
+/** Local AI answer over the passages (source n = index + 1), or null to fall back to extractive (off, busy, error, over cap, no valid [n]). */
+export async function localAnswer(question: string, passages: Passage[], history: ChatMessage[], instructions?: string | null): Promise<LocalAnswer | null> {
+  if (!passages.length || !(await aiStatus()).chat) return null;
+  const raw = await ollamaChat(buildMessages(question, passages, history, instructions));
+  if (raw === null) return null;
+  const text = cleanModelText(raw, passages.length);
+  if (!text) return null;
+  if (/^NOT_FOUND\W*$/.test(text)) return { notFound: true };
+  // Renumber by first appearance (like extractive): cited[i] is the passage number now shown as [i+1].
+  const cited = [...new Set([...text.matchAll(/\[(\d{1,6})\]/g)].map((m) => +m[1]))];
+  const content = text.replace(/\[(\d{1,6})\]/g, (_, d: string) => `[${cited.indexOf(+d) + 1}]`);
+  return cited.length ? { notFound: false, content, cited } : null;
+}
+
+/** Offsets (relative to the passage text) of the sentence that best matches the question, or undefined if none matches. */
+export function bestQuote(p: Passage, qTerms: string[]): { start: number; end: number } | undefined {
+  const q = new Set(qTerms);
+  let best: { start: number; end: number } | undefined;
+  let top = 0;
+  for (const x of sentencesOf(p.text)) {
+    const hits = terms(x.s).filter((t) => q.has(t)).length;
+    if (hits > top) [top, best] = [hits, x];
+  }
+  return best && { start: best.start, end: best.end };
 }

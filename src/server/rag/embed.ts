@@ -1,4 +1,5 @@
 import { env } from "@/server/env";
+import { aiStatus, ollamaEmbed } from "./ollama";
 import { terms } from "./text";
 
 export const HASH_MODEL = "hash-v1";
@@ -38,14 +39,11 @@ export function cosine(a: Float32Array, b: Float32Array) {
 
 /** Float32 LE bytes for the chunk.embedding BLOB. */
 export const toBlob = (v: Float32Array) => Buffer.from(v.buffer, v.byteOffset, v.byteLength);
-/** Copies first: a Buffer's byteOffset may be unaligned for Float32Array. */
-export const fromBlob = (b: Buffer) => new Float32Array(new Uint8Array(b).buffer);
+/** Copies first: a Buffer's byteOffset may be unaligned for Float32Array. null for an empty or corrupt (not 4-byte aligned) blob. */
+export const fromBlob = (b: Buffer | null) => (b?.byteLength && b.byteLength % 4 === 0 ? new Float32Array(new Uint8Array(b).buffer) : null);
 
-// shortcut: Ollama embeddings arrive in SLICE-10; until then every document uses the hash embedder.
-const ollamaEmbed = async (): Promise<Float32Array[] | null> => null;
-
-/** Ollama batch if available, else the hashing embedder for the whole document. */
+/** Ollama batch if its embed model is installed, else the hashing embedder for the whole document (never mixed within a document). */
 export async function embedTexts(texts: string[]): Promise<{ model: string; vectors: Float32Array[] }> {
-  const o = await ollamaEmbed();
+  const o = (await aiStatus()).embed ? await ollamaEmbed(texts) : null;
   return o ? { model: ollamaModelId(), vectors: o } : { model: HASH_MODEL, vectors: texts.map(embedHash) };
 }

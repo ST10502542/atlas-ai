@@ -5,7 +5,7 @@ import type { Ctx } from "@/server/context";
 import { agent, askEvent, conversation, document, message } from "@/server/db/schema";
 import { tenant } from "@/server/db/tenant";
 import { AppError, notFound, validation } from "@/server/errors";
-import { extractiveAnswer } from "@/server/rag/answer";
+import { bestQuote, extractiveAnswer, localAnswer, NOT_FOUND_TEXT, toCitation } from "@/server/rag/answer";
 import { RELEVANCE } from "@/server/rag/relevance";
 import { retrieve } from "@/server/rag/retrieve";
 import { terms } from "@/server/rag/text";
@@ -41,10 +41,12 @@ export async function ask(ctx: Ctx, raw: AskInput) {
 
   const agentId = conv ? conv.agentId : parsed.data.agentId;
   let agentName: string | null = null;
+  let instructions: string | null = null;
   let ids = permittedCollectionIds(ctx);
   if (agentId) {
     const a = resolveAgent(ctx, agentId); // NOT_FOUND unless enabled and visible to this user
     agentName = a.name;
+    instructions = a.instructions;
     ids = a.collectionIds; // already bound and permitted
   }
 
@@ -62,7 +64,12 @@ export async function ask(ctx: Ctx, raw: AskInput) {
       qTerms = terms(queryText);
     }
   }
-  const passages = retrieve(ctx.workspaceId, ids, qTerms, queryText);
+  const passages = await retrieve(ctx.workspaceId, ids, qTerms, queryText);
+  // Local AI runs before the (sync) transaction; null = fall back to extractive inside it.
+  const history = conv
+    ? t.select({ role: message.role, content: message.content }, message, eq(message.conversationId, conv.id)).orderBy(desc(message.createdAt), desc(sql`${message}.rowid`)).limit(4).all().reverse()
+    : [];
+  const local = await localAnswer(question, passages, history, instructions);
 
   return t.transaction((tx) => {
     // Cited documents must still be ready at commit time; build the answer only from what survives.
@@ -71,7 +78,17 @@ export async function ask(ctx: Ctx, raw: AskInput) {
         ? tx.select({ id: document.id }, document, inArray(document.id, [...new Set(passages.map((p) => p.documentId))]), eq(document.status, "ready")).all().map((d) => d.id)
         : [],
     );
-    const answer = extractiveAnswer(passages.filter((p) => live.has(p.documentId)), qTerms);
+    const livePassages = passages.filter((p) => live.has(p.documentId));
+    let mode: "extractive" | "local-ai" = "extractive";
+    let answer: { content: string; answered: boolean; citations: Citation[] } | null = null;
+    if (local?.notFound) {
+      mode = "local-ai";
+      answer = { content: NOT_FOUND_TEXT, answered: false, citations: [] };
+    } else if (local && passages.every((p) => live.has(p.documentId))) { // the model read every passage, cited or not
+      mode = "local-ai";
+      answer = { content: local.content, answered: true, citations: local.cited.map((n, i) => toCitation(i + 1, passages[n - 1], bestQuote(passages[n - 1], qTerms))) };
+    }
+    answer ??= extractiveAnswer(livePassages, qTerms);
     const now = Date.now();
     const conversationId =
       conv?.id ??
@@ -81,17 +98,17 @@ export async function ask(ctx: Ctx, raw: AskInput) {
       conversationId,
       role: "assistant",
       content: answer.content,
-      mode: "extractive",
+      mode,
       answered: answer.answered,
       citationsJson: JSON.stringify(answer.citations),
       createdAt: new Date(now + 1),
     });
     tx.update(conversation, conversationId, { updatedAt: new Date(now + 1) });
     const docs = [...new Map(answer.citations.map((c) => [c.documentId, { id: c.documentId, name: c.documentName }])).values()];
-    tx.insert(askEvent, { userId: ctx.userId, agentName, answered: answer.answered, mode: "extractive", latencyMs: Date.now() - started, citedDocsJson: JSON.stringify(docs) });
+    tx.insert(askEvent, { userId: ctx.userId, agentName, answered: answer.answered, mode, latencyMs: Date.now() - started, citedDocsJson: JSON.stringify(docs) });
     return {
       conversationId,
-      message: { id: reply.id, content: reply.content, mode: "extractive" as const, answered: answer.answered, citations: answer.citations.map((c) => ({ ...c, available: true as const })) },
+      message: { id: reply.id, content: reply.content, mode, answered: answer.answered, citations: answer.citations.map((c) => ({ ...c, available: true as const })) },
     };
   });
 }

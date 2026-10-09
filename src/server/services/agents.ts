@@ -8,7 +8,7 @@ import { assertCan } from "@/server/rbac";
 import { permittedCollectionIds } from "./access";
 
 // Strips C0/C1 control chars plus zero-width and bidi-override chars (spoofed names shown to members, hidden text in prompts).
-const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/g, "");
+export const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/g, "");
 
 export const agentSchema = z.object({
   id: z.uuid(),
@@ -37,12 +37,12 @@ export function listVisible(ctx: Ctx) {
 
 /** Used by ask: enabled and visible, else NOT_FOUND. Returns the snapshot name and the collections to search (bound ∩ permitted). */
 export function resolveAgent(ctx: Ctx, agentId: string) {
-  const a = tenant(ctx).select({ name: agent.name }, agent, eq(agent.id, agentId), eq(agent.enabled, true)).get();
+  const a = tenant(ctx).select({ name: agent.name, instructions: agent.instructions }, agent, eq(agent.id, agentId), eq(agent.enabled, true)).get();
   if (!a) throw notFound();
   const permitted = new Set(permittedCollectionIds(ctx));
   const collectionIds = bound(ctx, agentId).map((b) => b.collectionId).filter((id) => permitted.has(id));
   if (!collectionIds.length) throw notFound();
-  return { name: a.name, collectionIds };
+  return { name: a.name, instructions: a.instructions, collectionIds };
 }
 
 /** Admin editor list (agent.manage): every agent with its instructions and bound collection ids. */

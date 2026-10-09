@@ -1,5 +1,6 @@
 import { ftsCandidates, passageRows, vectorRows, type PassageRow } from "@/server/db/retrieval";
-import { cosine, embedHash, fromBlob, HASH_MODEL } from "./embed";
+import { cosine, embedHash, fromBlob, HASH_MODEL, ollamaModelId } from "./embed";
+import { aiStatus, ollamaEmbed } from "./ollama";
 import { coverage, passes, RELEVANCE } from "./relevance";
 import { contentTokens, terms } from "./text";
 
@@ -12,15 +13,23 @@ const LIST = 50;
  * Hybrid retrieval inside the already-permitted collections: FTS + cosine fused with RRF, then the relevance gate.
  * Returns only passing passages, best first (<= TOP_K). Empty means "couldn't find".
  */
-export function retrieve(workspaceId: string, collectionIds: string[], qTerms: string[], queryText: string): Passage[] {
+export async function retrieve(workspaceId: string, collectionIds: string[], qTerms: string[], queryText: string): Promise<Passage[]> {
   if (!collectionIds.length || !qTerms.length) return [];
   const fts = ftsCandidates(workspaceId, collectionIds, contentTokens(queryText), LIST);
 
-  // shortcut: only the hash model can be embedded here; chunks from another model get keyword scoring only (Ollama arrives in SLICE-10).
-  const q = embedHash(queryText);
+  // Embedding drift: score a chunk only with a query vector from the model that embedded it. The hash model always works;
+  // the Ollama model only while it is installed. Chunks from any other model (or a failed query embed) get keyword scoring only.
+  const rows = vectorRows(workspaceId, collectionIds);
+  const queryVec = new Map<string, Float32Array>([[HASH_MODEL, embedHash(queryText)]]);
+  if (rows.some((r) => r.embedModel === ollamaModelId()) && (await aiStatus()).embed) {
+    const v = (await ollamaEmbed([queryText]))?.[0];
+    if (v) queryVec.set(ollamaModelId(), v);
+  }
   const cos = new Map<number, number>();
-  for (const r of vectorRows(workspaceId, collectionIds)) {
-    if (r.embedModel === HASH_MODEL) cos.set(r.id, cosine(q, fromBlob(r.embedding)));
+  for (const r of rows) {
+    const q = queryVec.get(r.embedModel);
+    const c = q && fromBlob(r.embedding);
+    if (q && c && c.length === q.length) cos.set(r.id, cosine(q, c));
   }
   const vec = [...cos].filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]).slice(0, LIST).map(([id]) => id);
 

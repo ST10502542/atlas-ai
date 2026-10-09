@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import { useSourceLink } from "@/components/documents/source-panel";
 import { citationHref, type ViewCitation } from "@/lib/citations";
 import { AgentBadge } from "./agent-mark";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CitationChip, sourceLocation } from "./citation-chip";
 
 export type AnswerMessage = {
@@ -11,6 +12,11 @@ export type AnswerMessage = {
   mode: string | null;
   answered: boolean | null;
   citations: ViewCitation[];
+};
+
+const MODE_HINT: Record<string, string> = {
+  extractive: "Extractive: the answer is quoted directly from your documents, with no AI model.",
+  "local-ai": "Local AI: a model running on this machine wrote the answer from your documents.",
 };
 
 const MODE_LABEL: Record<string, string> = {
@@ -45,6 +51,11 @@ export function AnswerCard({ message, agentName, agentKey }: { message: AnswerMe
           remarkPlugins={[remarkGfm]}
           disallowedElements={["img"]}
           components={{
+            table: ({ children }) => (
+              <div className="overflow-x-auto">
+                <table>{children}</table>
+              </div>
+            ),
             // Only #cite-n links render as chips; every other link is plain text.
             a: ({ href, children }) => {
               const m = /^#cite-(\d{1,2})$/.exec(href ?? "");
@@ -101,10 +112,14 @@ export function AnswerCard({ message, agentName, agentKey }: { message: AnswerMe
             </span>
           )}
           {mode && (
-            <p className="label-meta">
-              <span className="sr-only">Answer mode: </span>
-              {MODE_LABEL[mode] ?? mode}
-            </p>
+            <Tooltip>
+              <TooltipTrigger render={<p tabIndex={0} className="label-meta" />}>
+                <span className="sr-only">Answer mode: </span>
+                {MODE_LABEL[mode] ?? mode}
+                {MODE_HINT[mode] && <span className="sr-only">. {MODE_HINT[mode]}</span>}
+              </TooltipTrigger>
+              {MODE_HINT[mode] && <TooltipContent>{MODE_HINT[mode]}</TooltipContent>}
+            </Tooltip>
           )}
         </div>
       )}
