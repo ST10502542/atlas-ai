@@ -64,6 +64,8 @@ async function ask(page: Page, q: string) {
   await box.press("Enter");
   const answer = page.getByRole("article");
   await expect(answer).toBeVisible({ timeout: 30_000 });
+  // chat-view router.replace()s to /chat/<id> after the first answer; a goto before it lands aborts with ERR_ABORTED.
+  await page.waitForURL(/\/chat\/[^/?]+$/);
   return answer;
 }
 
@@ -176,6 +178,7 @@ test.describe("collections admin", () => {
   });
 
   test("AC-S6-3/5: per-member grant then revoke controls the member's list, answer and preview", async ({ browser }) => {
+    test.slow(); // long multi-user journey (grant, answer, revoke, re-check); exceeds default timeout under load
     const admin = await loginAs(browser, "admin");
     const member = await loginAs(browser, "member");
     const key = `zq${uniq()}`;

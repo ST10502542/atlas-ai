@@ -102,6 +102,37 @@ export function remove(ctx: Ctx, documentId: string) {
   return { id: doc.id };
 }
 
+/** Back to `processing` with a fresh ingestId (supersedes any in-flight run) and no cached summary. Returns started=false when a live run exists (idempotent); the caller enqueues only when started. */
+export function reprocess(ctx: Ctx, documentId: string) {
+  assertCan(ctx, "document.manage");
+  const t = tenant(ctx);
+  const doc = t.get(document, documentId);
+  const fresh = doc.updatedAt.getTime() > Date.now() - STALE_PROCESSING_MS;
+  if (doc.status === "processing" && fresh) return { id: doc.id, status: doc.status, started: false };
+  t.update(document, doc.id, { status: "processing", failureReason: null, summaryJson: null, ingestId: randomUUID(), updatedAt: new Date() });
+  return { id: doc.id, status: "processing" as const, started: true };
+}
+
+/**
+ * Moves a document to another collection of the same workspace. Chunks carry no collection column (retrieval/FTS join document),
+ * so one row update moves them atomically. The cached summary is cleared because its citations snapshot the old collection name.
+ * No longer true: "a document never changes collection". Citations read the collection name live (chat.getConversation).
+ */
+export function move(ctx: Ctx, documentId: string, targetCollectionId: string) {
+  assertCan(ctx, "document.manage");
+  const t = tenant(ctx);
+  const doc = t.get(document, documentId);
+  assertCollection(ctx, targetCollectionId);
+  if (doc.collectionId === targetCollectionId) return { id: doc.id, collectionId: doc.collectionId };
+  try {
+    t.update(document, doc.id, { collectionId: targetCollectionId, summaryJson: null, updatedAt: doc.status === "processing" ? doc.updatedAt : new Date() });
+  } catch (e) {
+    if (isUnique(e)) throw conflict(`${t.get(collection, targetCollectionId).name} already has this file`);
+    throw e;
+  }
+  return { id: doc.id, collectionId: targetCollectionId };
+}
+
 /** The document row if it exists in the workspace AND its collection is permitted; otherwise NOT_FOUND (uniform for every cause). */
 export function viewableDocument(ctx: Ctx, documentId: string) {
   const doc = tenant(ctx).select({ id: document.id }, document, eq(document.id, documentId), inArray(document.collectionId, permittedCollectionIds(ctx))).get();

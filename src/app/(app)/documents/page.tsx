@@ -32,7 +32,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
       />
       {visible.length > 0 && <CollectionFilter collections={visible} value={filter} />}
       {rows.length ? (
-        <DocumentsTable rows={rows} canManage={canManage} timezone={ctx.timezone} />
+        <DocumentsTable rows={rows} canManage={canManage} collections={collections} timezone={ctx.timezone} />
       ) : (
         <EmptyState
           compact

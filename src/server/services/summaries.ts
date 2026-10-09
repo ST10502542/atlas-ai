@@ -78,11 +78,11 @@ export async function summarizeDocument(ctx: Ctx, raw: SummarizeInput): Promise<
   }
   summary ??= extractive(passages);
 
-  // Save only if the document is still the same ready ingest (a re-process or delete during generation must not resurrect a stale summary).
+  // Save only if the document is still the same ready ingest in the same collection (a re-process, move or delete during generation must not resurrect a stale summary).
   t.transaction((tx) => {
-    const cur = tx.select({ ingestId: document.ingestId, status: document.status }, document, eq(document.id, doc.id)).get();
+    const cur = tx.select({ ingestId: document.ingestId, status: document.status, collectionId: document.collectionId }, document, eq(document.id, doc.id)).get();
     if (!cur) throw new AppError("NOT_FOUND", "Not found");
-    if (cur.ingestId !== doc.ingestId || cur.status !== "ready") throw conflict("The document changed, please try again");
+    if (cur.ingestId !== doc.ingestId || cur.status !== "ready" || cur.collectionId !== doc.collectionId) throw conflict("The document changed, please try again");
     tx.update(document, doc.id, { summaryJson: JSON.stringify(summary) }, eq(document.ingestId, doc.ingestId ?? ""));
   });
   return summary;

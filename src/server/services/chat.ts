@@ -2,7 +2,7 @@ import { asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Citation, ViewCitation } from "@/lib/citations";
 import type { Ctx } from "@/server/context";
-import { agent, askEvent, conversation, document, message } from "@/server/db/schema";
+import { agent, askEvent, collection, conversation, document, message } from "@/server/db/schema";
 import { tenant } from "@/server/db/tenant";
 import { AppError, notFound, validation } from "@/server/errors";
 import { bestQuote, extractiveAnswer, localAnswer, NOT_FOUND_TEXT, toCitation } from "@/server/rag/answer";
@@ -128,9 +128,11 @@ export function getConversation(ctx: Ctx, id: string) {
   const parsed = rows.map((r) => ({ r, cites: r.citationsJson ? (JSON.parse(r.citationsJson) as Citation[]) : [] }));
   const docIds = [...new Set(parsed.flatMap((p) => p.cites.map((c) => c.documentId)))];
   const permitted = permittedCollectionIds(ctx);
-  const visible = new Set(
+  // Live collection name per visible document: a moved document must not show the old snapshot.
+  const colNames = new Map(t.select({ id: collection.id, name: collection.name }, collection).all().map((c) => [c.id, c.name]));
+  const visible = new Map(
     docIds.length && permitted.length
-      ? t.select({ id: document.id }, document, inArray(document.id, docIds), eq(document.status, "ready"), inArray(document.collectionId, permitted)).all().map((d) => d.id)
+      ? t.select({ id: document.id, collectionId: document.collectionId }, document, inArray(document.id, docIds), eq(document.status, "ready"), inArray(document.collectionId, permitted)).all().map((d) => [d.id, colNames.get(d.collectionId)] as const)
       : [],
   );
   return {
@@ -145,7 +147,7 @@ export function getConversation(ctx: Ctx, id: string) {
       content: r.content,
       mode: r.mode,
       answered: r.answered,
-      citations: cites.map((c): ViewCitation => (visible.has(c.documentId) ? { ...c, available: true } : { n: c.n, available: false })),
+      citations: cites.map((c): ViewCitation => (visible.has(c.documentId) ? { ...c, collectionName: visible.get(c.documentId) ?? c.collectionName, available: true } : { n: c.n, available: false })),
     })),
   };
 }

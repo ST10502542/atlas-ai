@@ -194,15 +194,19 @@ test.describe("admin upload", () => {
     expect((await page.request.get(`/api/documents/${id}/file`)).status()).toBe(200);
 
     await page.goto("/documents");
-    await page.getByRole("button", { name: `Delete ${name}` }).click();
+    await rowOf(page, name).getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
     const confirm = page.getByRole("alertdialog");
     await expect(confirm).toContainText("Delete this document?");
     // cancel first: nothing is removed
     await confirm.getByRole("button", { name: "Cancel" }).click();
     await expect(rowOf(page, name)).toHaveCount(1);
-    await page.getByRole("button", { name: `Delete ${name}` }).click();
+    await rowOf(page, name).getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     await expect(rowOf(page, name)).toHaveCount(0);
+    // focus is the Documents region itself or inside it; never <body>
+    await expect.poll(() => page.evaluate(() => { const r = document.querySelector('[aria-label="Documents"]'); return !!r && (r === document.activeElement || r.contains(document.activeElement)); })).toBe(true);
 
     // file route and preview are gone
     expect((await page.request.get(`/api/documents/${id}/file`)).status()).toBe(404);
@@ -264,7 +268,7 @@ test.describe("mobile", () => {
     const row = rowOf(page, name);
     await expect(row).toBeVisible();
     const status = row.getByText(/^(Processing|Ready|Failed)$/);
-    const del = row.getByRole("button", { name: `Delete ${name}` });
+    const del = row.getByRole("button", { name: /^Actions for / });
     await expect(status).toBeVisible();
     await expect(del).toBeVisible();
     for (const el of [status, del]) {
@@ -276,6 +280,17 @@ test.describe("mobile", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     // secondary columns hidden, name + collection line remain
     await expect(page.getByRole("columnheader", { name: "Uploaded by" })).toBeHidden();
+    await page.context().close();
+  });
+
+  test("S14: at 360px the table does not scroll sideways and row actions stay on screen", async ({ browser }) => {
+    const page = await loginAs(browser, "admin", { width: 360, height: 800 });
+    await page.goto("/documents");
+    const trigger = page.getByRole("button", { name: /^Actions for / }).first();
+    await expect(trigger).toBeVisible();
+    expect(await page.locator("[data-slot=table-container]").first().evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const box = (await trigger.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(360);
     await page.context().close();
   });
 });
