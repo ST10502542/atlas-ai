@@ -31,3 +31,18 @@ export function addMember(ws: { ctx: Ctx }, role: Role) {
 export function makeCollection(ws: { ctx: Ctx }, name = `Collection ${++n}`, membersCanView = false) {
   return tenant(ws.ctx).insert(collection, { name, nameKey: name.toLowerCase(), membersCanView });
 }
+
+/** UploadFile from bytes (File-like: name, size, arrayBuffer). */
+export function fileOf(name: string, bytes: Buffer | string) {
+  const b = Buffer.from(bytes);
+  return { name, size: b.length, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer };
+}
+
+/** Uploads through the real service and runs ingestion to completion. Returns the document id. */
+export async function uploadAndIngest(ctx: Ctx, collectionId: string, name: string, bytes: Buffer | string) {
+  const { upload } = await import("@/server/services/documents");
+  const { ingestDocument } = await import("@/server/rag/ingest");
+  const res = await upload(ctx, collectionId, fileOf(name, bytes));
+  await ingestDocument(ctx.workspaceId, res.id);
+  return res.id;
+}

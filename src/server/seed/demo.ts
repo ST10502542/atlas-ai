@@ -6,8 +6,11 @@ import { db } from "@/server/db";
 import { createWorkspaceWithOwner, findUserByEmail } from "@/server/db/identity";
 import { collection, collectionMember, document, member, user, workspace } from "@/server/db/schema";
 import { tenant } from "@/server/db/tenant";
+import { ingestDocument } from "@/server/rag/ingest";
+import { upload } from "@/server/services/documents";
 import { removeStored } from "@/server/storage";
 import { DEMO_PASSWORD } from "./constants";
+import { DEMO_DOCS } from "./docs";
 
 type Opts = { name: string; slug: string; emailDomain: string; timezone?: string };
 
@@ -57,5 +60,13 @@ export async function seedDemo({ name, slug, emailDomain, timezone = "America/Ne
     );
     t.insertMany(collectionMember, [{ collectionId: ids.Engineering, userId: uid.member }]);
   });
+
+  // 4. Demo documents, through the real upload service, ingested before we return
+  const ctx = { userId: uid.admin, userName: "Ava Admin", workspaceId, workspaceName: name, workspaceSlug: slug, role: "owner" as const, timezone };
+  for (const d of DEMO_DOCS) {
+    const bytes = d.build();
+    const res = await upload(ctx, ids[d.collection], { name: d.name, size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer });
+    await ingestDocument(workspaceId, res.id);
+  }
   return { workspaceId, collectionIds: ids };
 }

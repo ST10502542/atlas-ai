@@ -5,21 +5,11 @@ import path from "node:path";
 import { env } from "@/server/env";
 
 export const ALLOWED: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
   pdf: "application/pdf",
-  txt: "text/plain",
-  csv: "text/csv",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  txt: "text/plain",
+  md: "text/markdown",
 };
-export const MAX_BYTES = 10 * 1024 * 1024;
-export const UPLOAD_ERROR = "Only images, PDF, TXT, CSV, DOCX and XLSX files up to 10 MB are allowed";
-// Browsers report csv as excel on Windows and unknown types as octet-stream/empty; the extension decides the stored mime.
-const EXTRA_MIMES = ["", "application/octet-stream", "application/vnd.ms-excel"];
 
 export const uploadDir = () => path.resolve(env.UPLOAD_DIR);
 
@@ -34,11 +24,18 @@ export function safeDisplayName(name: string) {
 
 export const extensionOf = (name: string) => path.extname(name).slice(1).toLowerCase();
 
-/** Returns the stored mime if (name, claimed mime) is allowed, else null. */
-export function allowedMime(name: string, claimed: string): string | null {
-  const mime = ALLOWED[extensionOf(name)];
-  if (!mime) return null;
-  return Object.values(ALLOWED).includes(claimed) || EXTRA_MIMES.includes(claimed) ? mime : null;
+/** Upload-time content check: the bytes must match the claimed extension. */
+export function sniffOk(ext: string, bytes: Buffer): boolean {
+  if (ext === "pdf") return bytes.subarray(0, 5).toString("latin1") === "%PDF-";
+  if (ext === "docx") return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
+  if (ext === "txt" || ext === "md") {
+    try {
+      return !new TextDecoder("utf-8", { fatal: true }).decode(bytes).includes("\u0000");
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 export const newStoredName = (ext: string) => `${randomUUID()}.${ext}`;
