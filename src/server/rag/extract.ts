@@ -20,8 +20,8 @@ export class ExtractError extends Error {
 }
 
 // Resolve the jszip that mammoth itself loads (transitive dep, not a new package.json entry),
-// so the guard and the parser read zips identically.
-const JSZipLib = createRequire(createRequire(import.meta.url).resolve("mammoth"))("jszip") as typeof JSZip;
+// so the guard and the parser read zips identically. Anchored at cwd (project root): bundlers rewrite import.meta.url/require.resolve.
+const JSZipLib = createRequire(createRequire(`${process.cwd()}/package.json`).resolve("mammoth"))("jszip") as typeof JSZip;
 
 /**
  * Zip-bomb guard run before mammoth (jszip inflates entries without any output cap).

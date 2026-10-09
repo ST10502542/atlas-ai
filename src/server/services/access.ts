@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { Ctx } from "@/server/context";
 import { collection, collectionMember } from "@/server/db/schema";
 import { tenant } from "@/server/db/tenant";
@@ -17,3 +17,11 @@ export function permittedCollectionIds(ctx: Ctx): string[] {
 
 /** NOT_FOUND for unknown or foreign collections. */
 export const assertCollection = (ctx: Ctx, collectionId: string) => tenant(ctx).get(collection, collectionId);
+
+/** Collections the caller may read (upload picker), via the single access function. */
+export function listCollections(ctx: Ctx): { id: string; name: string }[] {
+  return tenant(ctx)
+    .select({ id: collection.id, name: collection.name }, collection, inArray(collection.id, permittedCollectionIds(ctx)))
+    .orderBy(collection.name)
+    .all();
+}

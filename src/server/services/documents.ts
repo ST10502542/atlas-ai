@@ -78,6 +78,7 @@ export function list(ctx: Ctx, opts: { collectionId?: string } = {}) {
         name: document.originalName,
         ext: document.ext,
         sizeBytes: document.sizeBytes,
+        pageCount: document.pageCount,
         status: document.status,
         failureReason: document.failureReason,
         collectionId: document.collectionId,
@@ -91,6 +92,14 @@ export function list(ctx: Ctx, opts: { collectionId?: string } = {}) {
     .innerJoin(collection, and(eq(collection.id, document.collectionId), eq(collection.workspaceId, ctx.workspaceId)))
     .orderBy(desc(document.createdAt), desc(document.id))
     .all();
+}
+
+/** Deletes the row (chunks cascade, FTS triggers clean the index), then the stored file. In-flight ingest becomes a no-op (row gone). */
+export function remove(ctx: Ctx, documentId: string) {
+  assertCan(ctx, "document.manage");
+  const doc = tenant(ctx).remove(document, documentId); // NOT_FOUND if foreign/unknown
+  removeStored([doc.storedName]);
+  return { id: doc.id };
 }
 
 /** The document row if it exists in the workspace AND its collection is permitted; otherwise NOT_FOUND (uniform for every cause). */

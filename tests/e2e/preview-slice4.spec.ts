@@ -40,7 +40,6 @@ test.describe("file route", () => {
   test("AC-S3-3: identical 404 (status + body) for unauthenticated, foreign, unpermitted, unknown and missing-file", async ({ browser, request }) => {
     const refund = docByName("Refund Policy.pdf");
     const hr = docByName("Employee Handbook.docx");
-    const runbook = docByName("Deployment Runbook.txt");
 
     const snap = async (res: import("@playwright/test").APIResponse) => ({ status: res.status(), body: await res.text() });
     const results: Record<string, { status: number; body: string }> = {};
@@ -71,6 +70,18 @@ test.describe("file route", () => {
     // unknown id + missing file (admin)
     const apage = await loginAs(browser, "admin");
     results.unknown = await snap(await apage.request.get(`/api/documents/00000000-0000-4000-8000-000000000000/file`));
+    // own uploaded copy: parking a shared seeded file would race parallel workers / --repeat-each
+    const col = new Database(path.resolve("data/e2e.db"), { readonly: true });
+    const engId = (col.prepare("select id from collection where name = 'Engineering'").get() as { id: string }).id;
+    col.close();
+    const up = await apage.request.post(`/api/documents?collectionId=${engId}`, {
+      multipart: { file: { name: `missing-file-${run}-${Math.random().toString(36).slice(2)}.txt`, mimeType: "text/plain", buffer: Buffer.from(`Parked copy ${Math.random()} for the missing-file check.`) } },
+    });
+    expect(up.status()).toBe(201);
+    const runbook = { id: ((await up.json()) as { id: string }).id, storedName: "" };
+    const db2 = new Database(path.resolve("data/e2e.db"), { readonly: true });
+    runbook.storedName = (db2.prepare("select stored_name as s from document where id = ?").get(runbook.id) as { s: string }).s;
+    db2.close();
     const stored = path.resolve("data/e2e-uploads", runbook.storedName);
     const parked = `${stored}.parked`;
     expect(fs.existsSync(stored)).toBe(true);
