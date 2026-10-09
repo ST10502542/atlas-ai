@@ -39,7 +39,7 @@ describe("ATLAS_LLM=extractive", () => {
   it("never calls fetch", async () => {
     env.ATLAS_LLM = "extractive";
     const f = stub(normal);
-    expect(await aiStatus()).toEqual({ mode: "extractive", reachable: false, chat: false, embed: false, hint: null });
+    expect(await aiStatus()).toEqual({ mode: "extractive", reachable: false, chat: false, embed: false, off: true, hint: null });
     expect(await ollamaChat([{ role: "user", content: "x" }])).toBeNull();
     expect(await ollamaEmbed(["x"])).toBeNull();
     expect((await embedTexts(["x"])).model).toBe(HASH_MODEL);
@@ -50,7 +50,7 @@ describe("ATLAS_LLM=extractive", () => {
 describe("aiStatus", () => {
   it("reports installed models, hardened request, cached 30s", async () => {
     const f = stub(normal);
-    expect(await aiStatus()).toEqual({ mode: "local-ai", reachable: true, chat: true, embed: true, hint: null });
+    expect(await aiStatus()).toEqual({ mode: "local-ai", reachable: true, chat: true, embed: true, off: false, hint: null });
     await aiStatus();
     expect(f).toHaveBeenCalledTimes(1);
     const init = f.mock.calls[0][1] as RequestInit;
@@ -65,7 +65,17 @@ describe("aiStatus", () => {
     stub(() => {
       throw new Error("ECONNREFUSED");
     });
-    expect(await aiStatus()).toEqual({ mode: "extractive", reachable: false, chat: false, embed: false, hint: null });
+    expect(await aiStatus()).toEqual({ mode: "extractive", reachable: false, chat: false, embed: false, off: false, hint: "Start Ollama at http://localhost:11434" });
+  });
+
+  it("unreachable hint shows the URL origin only, never credentials or path", async () => {
+    const prev = env.OLLAMA_URL;
+    env.OLLAMA_URL = "http://user:pw@example.com:11434/secret/path";
+    stub(() => {
+      throw new Error("ECONNREFUSED");
+    });
+    expect((await aiStatus()).hint).toBe("Start Ollama at http://example.com:11434");
+    env.OLLAMA_URL = prev;
   });
 
   it("oversized, non-ok and malformed bodies count as unreachable", async () => {

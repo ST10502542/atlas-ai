@@ -14,7 +14,7 @@ const MAX_IN_FLIGHT = 2; // a local model serves ~1 request at a time; extra ask
 const STATUS_TTL_MS = 30_000;
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
-export type AiStatus = { mode: "local-ai" | "extractive"; reachable: boolean; chat: boolean; embed: boolean; hint: string | null };
+export type AiStatus = { mode: "local-ai" | "extractive"; reachable: boolean; chat: boolean; embed: boolean; off: boolean; hint: string | null };
 
 const off = () => env.ATLAS_LLM === "extractive";
 
@@ -75,8 +75,16 @@ export const resetAiStatus = () => {
   cached = null;
 };
 
+const origin = () => {
+  try {
+    return new URL(env.OLLAMA_URL).origin; // origin drops any credentials/path
+  } catch {
+    return null;
+  }
+};
+
 export async function aiStatus(): Promise<AiStatus> {
-  if (off()) return { mode: "extractive", reachable: false, chat: false, embed: false, hint: null };
+  if (off()) return { mode: "extractive", reachable: false, chat: false, embed: false, off: true, hint: null };
   if (cached && Date.now() - cached.at < STATUS_TTL_MS) return cached.value;
   const tags = await call("/api/tags", undefined, TAGS_TIMEOUT_MS, TAGS_CAP);
   const models = Array.isArray(tags?.models) ? tags.models : [];
@@ -84,7 +92,7 @@ export async function aiStatus(): Promise<AiStatus> {
   const chat = listed(names, env.OLLAMA_CHAT_MODEL);
   const embed = listed(names, env.OLLAMA_EMBED_MODEL);
   const reachable = tags !== null;
-  const value: AiStatus = { mode: chat ? "local-ai" : "extractive", reachable, chat, embed, hint: reachable && !embed ? `run \`ollama pull ${env.OLLAMA_EMBED_MODEL}\`` : null };
+  const value: AiStatus = { mode: chat ? "local-ai" : "extractive", reachable, chat, embed, off: false, hint: !reachable ? `Start Ollama at ${origin() ?? "OLLAMA_URL"}` : !embed ? `run \`ollama pull ${env.OLLAMA_EMBED_MODEL}\`` : null };
   cached = { at: Date.now(), value };
   return value;
 }

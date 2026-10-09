@@ -274,6 +274,17 @@
   -webkit-box-decoration-break: clone;
 }
 
+/* KPI and stat-tile values (DESIGN.md typography.numeric). Mono digits are already equal width. */
+@utility numeric {
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
 /* Small uppercase mono label for metadata (page numbers, "Sources", mode badges). */
 @utility label-meta {
   font-family: var(--font-mono);

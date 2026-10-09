@@ -104,7 +104,7 @@ typography:
     fontFamily: IBM Plex Mono
     fontSize: 24px
     fontWeight: 500
-    lineHeight: 1.2
+    lineHeight: 1.33
 rounded:
   none: 0px
   sm: 4px
@@ -297,7 +297,8 @@ One palette, two modes. Every value lives in `src/app/globals.css`; components u
 - **Citation tint (#E3EEEA / #174A42), `cite`:** footnote tags and the numbered source list. A pale spruce so citations visibly belong to the accent family.
 - **Marginalia amber (#FBE7A6), `highlight`:** reserved for the cited passage in the source preview, search snippet matches (`<mark>`), and text selection. Never a button, badge or background.
 - **Semantic:** `destructive` (#B3261E) for delete and failed ingestion, `success` (#2F6B3A) for ready, `warning` (#8A5A00) for "couldn't find it in your documents" hints and demo-mode notices. Always paired with an icon or word, never color alone.
-- **Agents and charts:** chart-1..5 are muted print inks (spruce, ochre, slate blue, clay, olive). Agents map to them for every badge dot and chart series: Technical = chart-1 (`agent-technical`), Support = chart-2 (`agent-support`), Legal = chart-3 (`agent-legal`), HR = chart-4 (`agent-hr`). "All documents" uses `foreground`.
+- **Agents and charts:** chart-1..5 are muted print inks (spruce, ochre, slate blue, clay, olive). Agents map to them for every agent dot: Technical = chart-1 (`agent-technical`), Support = chart-2 (`agent-support`), Legal = chart-3 (`agent-legal`), HR = chart-4 (`agent-hr`). "All documents" uses `foreground`. Agent inks are identity marks that always sit beside the agent's name; they are never a chart's only encoding. The dataviz validator fails them as a side-by-side categorical set (chart-1 vs chart-3: deutan dE 5.9, normal-vision dE 8.5 in light; chart-2 vs chart-4: normal dE 9.7 in dark), so never color neighbouring bars or series by agent.
+- **Charts:** a single measure is one series, so every bar in it uses `chart-1` (questions per day, per-agent, mode split, cited documents, collections). Identity rides on the label (plus an `AgentMark` dot before agent names), never on the bar's color. The one emphasis exception: a bar whose label is a failure state ("Failed") uses `destructive`. Bars are at most 24px thick, with a 4px rounded data end and a square baseline. Gridlines are solid 1px `border`, never dashed. A chart SVG is either reachable (with its own keyboard tooltip) or `aria-hidden` with `accessibilityLayer={false}`, never focusable inside `aria-hidden`. Every chart has a table twin; sr-only tables sit inside a `<div className="sr-only">` wrapper because a table ignores `width: 1px` and overflows the page at 360px. With no data, show the caption sentence only, not an empty axis.
 - **Dark mode, "reading lamp":** warm charcoal (#151614), never blue-black; spruce lifts to #6FC2B0; the highlighter becomes a deep amber (#4A3A10) with cream text so it doesn't glare.
 
 Verified WCAG 2.2 contrast (text on its background): foreground/background 15.7:1, muted-foreground/background 5.9:1, muted-foreground/muted 5.5:1, on-primary/primary 7.4:1, on-cite/cite 8.4:1, on-highlight/highlight 13.8:1, error 6.0:1, success 5.9:1, warning 5.5:1. Dark: 15.1, 7.1, 6.0, 7.3, 9.3, 9.3, 7.3, 9.7, 9.8. Focus ring vs page: 7.4:1 light, 10.6:1 dark.
@@ -331,7 +332,7 @@ Spacing is a 4px grid using Tailwind steps 1, 2, 3, 4, 6, 8, 12, 16 only (4 to 6
 
 The composer is docked at the bottom of the reading column, same width, `surface` with `rounded-xl`, agent picker as a compact Select at its left edge, 2000-char counter in `text-xs font-mono text-muted-foreground` at its right.
 
-**Other screens** use a single column with a page header, filters row, then a `surface` table or list. Documents, Members and Collections are tables, not card grids. Agents is a 2x2 list of rows on desktop (one column on mobile), each row: agent dot, serif name, description, collection count, Edit. Usage is a ledger: a KPI strip (one `surface`, cells divided by hairlines, value in `numeric` mono, label in `label-meta`) followed by charts in a 2-column grid of differing heights (questions/day spans full width).
+**Other screens** use a single column with a page header, filters row, then a `surface` table or list. Documents, Members and Collections are tables, not card grids. Agents is a 2x2 list of rows on desktop (one column on mobile), each row: agent dot, serif name, description, collection count, Edit. Usage is a ledger: a KPI strip (one `surface`, cells divided by hairlines, value in the `numeric` utility (Plex Mono 24px/32px, 500; mono is the record voice here, so it deliberately overrides the usual sans-hero-figure rule), label in `label-meta`, an optional secondary line inside the same `<dd>` as `block font-mono text-xs text-muted-foreground`; a ratio with a zero denominator shows an em dash with "No questions yet", never "0%") followed by charts in a 2-column grid of differing heights (questions/day spans full width).
 
 **Auth pages** are split: form on the left half (max 400px, left-aligned), and on large screens a right half on `bg-muted` with `bg-grid` ruled lines showing a static specimen of a cited answer (a question, two serif sentences with tags [1] [2], a highlighted passage). This explains the product without a marketing hero. Demo credentials card sits under the form as a `surface` with mono values and copy buttons.
 
