@@ -8,13 +8,14 @@ const QUOTE_PASSAGES = 3;
 const SENTENCES_PER_PASSAGE = 2;
 const MAX_QUOTE = 400;
 
-export const toCitation = (n: number, p: Passage): Citation => ({
+export const toCitation = (n: number, p: Passage, q?: { start: number; end: number }): Citation => ({
   n,
   chunkId: p.chunkId,
   documentId: p.documentId,
   documentName: p.documentName,
   page: p.page,
   ord: p.ord,
+  ...(q && { quoteStart: p.charStart + q.start, quoteEnd: p.charStart + q.end }), // absolute in the document text
 });
 
 /** Drops every [n] marker whose n is outside 1..k. */
@@ -29,14 +30,30 @@ const isHeading = (para: string, hasNext: boolean) =>
   /^#/.test(para) ||
   (hasNext && !/^([-*+]|\d+[.)])\s/.test(para) && !/[.!?:;]["')\]]?$/.test(para) && para.length <= 80 && para.split(" ").length <= WORDS_IN_HEADING);
 
-const sentencesOf = (text: string) => {
-  const paras = text.split(/\n\s*\n/).map((para) => para.replace(/\s+/g, " ").trim()).filter(Boolean);
-  return paras.filter((para, i) => !isHeading(para, i < paras.length - 1)).flatMap((para) => para.split(/(?<=[.!?])\s+/).filter(Boolean));
+type Sentence = { s: string; start: number; end: number; hits?: number }; // start/end: offsets in the raw passage text
+
+/** Non-heading sentences, whitespace-collapsed for quoting, with their raw offsets so the source can highlight them. */
+const sentencesOf = (text: string): Sentence[] => {
+  const paras = [...text.matchAll(/(?:[^\n]|\n(?![ \t]*\n))+/g)].map((m) => ({ raw: m[0], at: m.index })).filter((x) => x.raw.trim());
+  return paras.flatMap(({ raw, at }, i) => {
+    const body = raw.trim();
+    if (isHeading(body.replace(/\s+/g, " "), i < paras.length - 1)) return [];
+    const base = at + raw.indexOf(body);
+    const out: Sentence[] = [];
+    let from = 0;
+    for (const m of [...body.matchAll(/(?<=[.!?])\s+/g), { index: body.length, 0: "" }]) {
+      const piece = body.slice(from, m.index);
+      if (piece) out.push({ s: piece.replace(/\s+/g, " "), start: base + from, end: base + m.index });
+      from = m.index + m[0].length;
+    }
+    return out;
+  });
 };
 
 /**
  * Extractive answer: the best question-matching sentences of the passages that cover the question best, quoted verbatim
- * (whitespace collapsed) and escaped, each followed by its [n]. Only passages that contribute a quote are cited.
+ * (whitespace collapsed) and escaped, each followed by its [n]. Only passages that contribute a quote are cited; each
+ * citation carries the offsets of its best-matching quoted sentence.
  */
 export function extractiveAnswer(passages: Passage[], qTerms: string[]) {
   if (!passages.length) return { content: NOT_FOUND_TEXT, answered: false, citations: [] as Citation[] };
@@ -44,15 +61,15 @@ export function extractiveAnswer(passages: Passage[], qTerms: string[]) {
   // Document name counts: "Refund Policy.pdf" is evidence a passage about refunds answers a refund-policy question.
   const cov = passages.map((p) => coverage(qTerms, terms(p.text + " " + p.documentName)));
   const best = Math.max(...cov);
-  const quote = (p: Passage, minHits: number) =>
+  const quote = (p: Passage, minHits: number): Sentence[] =>
     sentencesOf(p.text)
-      .map((s, idx) => ({ s, idx, hits: terms(s).filter((t) => q.has(t)).length }))
+      .map((x, idx) => ({ ...x, idx, hits: terms(x.s).filter((t) => q.has(t)).length }))
       .filter((x) => x.hits >= minHits)
       .sort((a, b) => b.hits - a.hits || a.idx - b.idx)
       .slice(0, SENTENCES_PER_PASSAGE)
       .sort((a, b) => a.idx - b.idx)
-      .map(({ s }) => (s.length > MAX_QUOTE ? s.slice(0, MAX_QUOTE) + "..." : s));
-  const picked: { p: Passage; quotes: string[] }[] = [];
+      .map(({ s, start, end, hits }) => ({ s: s.length > MAX_QUOTE ? s.slice(0, MAX_QUOTE) + "..." : s, start, end, hits }));
+  const picked: { p: Passage; quotes: Sentence[] }[] = [];
   passages.forEach((p, i) => {
     if (picked.length >= QUOTE_PASSAGES || cov[i] < best * MIN_REL_COVERAGE) return;
     const quotes = quote(p, 1);
@@ -60,10 +77,10 @@ export function extractiveAnswer(passages: Passage[], qTerms: string[]) {
   });
   if (!picked.length) picked.push({ p: passages[0], quotes: quote(passages[0], 0) });
   if (!picked[0].quotes.length) return { content: NOT_FOUND_TEXT, answered: false, citations: [] as Citation[] };
-  const lines = picked.flatMap(({ quotes }, i) => quotes.map((s) => '- "' + escapeMd(s) + '" [' + (i + 1) + "]"));
+  const lines = picked.flatMap(({ quotes }, i) => quotes.map(({ s }) => '- "' + escapeMd(s) + '" [' + (i + 1) + "]"));
   return {
     content: "Here is what your documents say:\n\n" + lines.join("\n"),
     answered: true,
-    citations: picked.map(({ p }, i) => toCitation(i + 1, p)),
+    citations: picked.map(({ p, quotes }, i) => toCitation(i + 1, p, quotes.reduce((a, b) => ((b.hits ?? 0) > (a.hits ?? 0) ? b : a)))),
   };
 }

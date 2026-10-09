@@ -1,7 +1,7 @@
 import { ftsCandidates, passageRows, vectorRows, type PassageRow } from "@/server/db/retrieval";
 import { cosine, embedHash, fromBlob, HASH_MODEL } from "./embed";
 import { coverage, passes, RELEVANCE } from "./relevance";
-import { terms } from "./text";
+import { contentTokens, terms } from "./text";
 
 export type Passage = PassageRow & { score: number };
 
@@ -14,7 +14,7 @@ const LIST = 50;
  */
 export function retrieve(workspaceId: string, collectionIds: string[], qTerms: string[], queryText: string): Passage[] {
   if (!collectionIds.length || !qTerms.length) return [];
-  const fts = ftsCandidates(workspaceId, collectionIds, qTerms, LIST);
+  const fts = ftsCandidates(workspaceId, collectionIds, contentTokens(queryText), LIST);
 
   // shortcut: only the hash model can be embedded here; chunks from another model get keyword scoring only (Ollama arrives in SLICE-10).
   const q = embedHash(queryText);

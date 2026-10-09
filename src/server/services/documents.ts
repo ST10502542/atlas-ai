@@ -2,11 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { ALLOWED_EXT, MAX_UPLOAD_BYTES, SIZE_ERROR, UNSUPPORTED_TYPE } from "@/lib/upload";
 import type { Ctx } from "@/server/context";
-import { collection, document, DOC_EXTS } from "@/server/db/schema";
+import { chunk, collection, document, DOC_EXTS } from "@/server/db/schema";
 import { tenant } from "@/server/db/tenant";
 import { conflict, notFound, validation } from "@/server/errors";
 import { assertCan } from "@/server/rbac";
-import { ALLOWED, extensionOf, newStoredName, removeStored, safeDisplayName, sniffOk, writeStored } from "@/server/storage";
+import { ALLOWED, extensionOf, newStoredName, readStored, removeStored, safeDisplayName, sniffOk, writeStored } from "@/server/storage";
 import { assertCollection, permittedCollectionIds } from "./access";
 
 export const STALE_PROCESSING_MS = 15 * 60 * 1000;
@@ -98,4 +98,38 @@ export function viewableDocument(ctx: Ctx, documentId: string) {
   const doc = tenant(ctx).select({ id: document.id }, document, eq(document.id, documentId), inArray(document.collectionId, permittedCollectionIds(ctx))).get();
   if (!doc) throw notFound();
   return tenant(ctx).get(document, documentId);
+}
+
+/** Preview data: document meta plus the cited chunk (only if it belongs to this document). textContent is set for docx/txt/md only. */
+/** `quote` is the "start-end" param from the citation link; it is honoured only when it lies inside the returned chunk. */
+export function getForPreview(ctx: Ctx, documentId: string, chunkId?: number, quote?: string) {
+  const doc = viewableDocument(ctx, documentId);
+  const c =
+    chunkId !== undefined && Number.isSafeInteger(chunkId)
+      ? tenant(ctx).select({ id: chunk.id, page: chunk.page, charStart: chunk.charStart, charEnd: chunk.charEnd, text: chunk.text }, chunk, eq(chunk.documentId, doc.id), eq(chunk.id, chunkId)).get()
+      : undefined;
+  const [qs, qe] = (quote ?? "").match(/^(\d{1,9})-(\d{1,9})$/)?.slice(1).map(Number) ?? [];
+  const inChunk = c && qs !== undefined && qs < qe && qs >= c.charStart && qe <= c.charEnd;
+  return {
+    id: doc.id,
+    name: doc.originalName,
+    collectionName: tenant(ctx).get(collection, doc.collectionId)?.name ?? null,
+    quoteStart: inChunk ? qs : null,
+    quoteEnd: inChunk ? qe : null,
+    ext: doc.ext,
+    status: doc.status,
+    pageCount: doc.pageCount,
+    textContent: doc.textContent,
+    chunk: c ?? null,
+  };
+}
+
+/** Bytes for the file route. NOT_FOUND for every cause, including a missing file on disk. */
+export function readDocumentFile(ctx: Ctx, documentId: string) {
+  const doc = viewableDocument(ctx, documentId);
+  try {
+    return { doc, bytes: readStored(doc.storedName) };
+  } catch {
+    throw notFound();
+  }
 }

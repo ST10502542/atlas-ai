@@ -6,7 +6,17 @@ import { Textarea } from "@/components/ui/textarea";
 
 export const MAX_QUESTION = 2000;
 
-export function Composer({ value, onChange, onSubmit, pending }: { value: string; onChange: (v: string) => void; onSubmit: () => void; pending: boolean }) {
+export function Composer({
+  value,
+  onChange,
+  onSubmit,
+  pending,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onSubmit: () => void;
+  pending: boolean;
+}) {
   const over = value.length > MAX_QUESTION;
   const blank = !value.trim();
   return (
@@ -36,7 +46,9 @@ export function Composer({ value, onChange, onSubmit, pending }: { value: string
         className="max-h-60 overflow-y-auto border-0 bg-transparent focus-visible:ring-0 dark:bg-transparent"
       />
       <div className="flex items-center justify-between gap-2 pt-1">
-        <span className={`font-mono text-xs ${over ? "text-destructive" : "text-muted-foreground"}`}>
+        <span
+          className={`font-mono text-xs ${over ? "text-destructive" : "text-muted-foreground"}`}
+        >
           {value.length} / {MAX_QUESTION}
           {over && " - too long"}
         </span>

@@ -13,6 +13,12 @@ describe("text", () => {
     expect(stem("business")).toBe("business");
     expect(stem("gas")).toBe("gas");
   });
+  it("matches deploy variants and roll back / rollback", () => {
+    for (const w of ["deploys", "deployment", "deploying"]) expect(stem(w)).toBe("deploy");
+    expect(stem("shipping")).toBe("ship");
+    expect(terms("How do we roll back a deployment?")).toEqual(["rollback", "deploy"]);
+    expect(terms("rollbacks")).toEqual(["rollback"]);
+  });
   it("terms drops stopwords and dedupes", () => {
     expect(terms("How many vacation days do employees get? Days!")).toEqual(["vacation", "day", "employee"]);
     expect(terms("what is the")).toEqual([]);

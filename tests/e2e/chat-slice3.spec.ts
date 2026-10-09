@@ -29,7 +29,7 @@ test("AC-S2-1/S2-3/S2-6/S2-11: refund question gets a cited extractive answer wh
   const chip = answer.getByRole("link", { name: /Source 1: Refund Policy\.pdf, p\. 2/ }).first();
   await expect(chip).toBeVisible();
   const href = (await chip.getAttribute("href")) ?? "";
-  expect(href).toMatch(/^\/documents\/[^?]+\?chunk=\d+&page=2$/);
+  expect(href).toMatch(/^\/documents\/[^?]+\?chunk=\d+&page=2(&quote=\d+-\d+)?$/);
   await expect(answer.getByRole("region", { name: "Sources" })).toBeVisible();
   await expect(answer.getByText("Extractive")).toBeVisible();
   await expect(page.locator("[aria-live=polite]").first()).toBeAttached();

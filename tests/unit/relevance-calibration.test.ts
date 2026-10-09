@@ -3,6 +3,7 @@ import type { Ctx } from "@/server/context";
 import { findUserByEmail } from "@/server/db/identity";
 import { seedDemo } from "@/server/seed/demo";
 import { ask } from "@/server/services/chat";
+import { getForPreview } from "@/server/services/documents";
 
 let admin: Ctx;
 let member: Ctx;
@@ -21,6 +22,8 @@ describe("relevance calibration against the demo docs", () => {
     ["How many vacation days do employees get?", "Employee Handbook.docx"],
     ["What is the notice period to terminate the agreement?", "Master Services Agreement.pdf"],
     ["What is the rollback process for deployments?", "Deployment Runbook.txt"],
+    ["When do we deploy?", "Deployment Runbook.txt"],
+    ["How do we roll back a deployment?", "Deployment Runbook.txt"],
     ["How long does standard shipping take?", "Support FAQ.md"],
   ];
   for (const [q, doc] of IN) {
@@ -48,6 +51,17 @@ describe("relevance calibration against the demo docs", () => {
       expect(r.message).toMatchObject({ answered: false, citations: [], content: "Atlas couldn't find this in your documents." });
     });
   }
+
+  it("citation carries the quoted sentence offsets, and getForPreview returns them with the collection name", async () => {
+    const r = await ask(admin, { question: "What is the rollback procedure?" });
+    const c = r.message.citations[0];
+    if (!c.available || c.quoteStart === undefined) throw new Error("no offsets");
+    const p = getForPreview(admin, c.documentId, c.chunkId, `${c.quoteStart}-${c.quoteEnd}`);
+    expect(p.textContent!.slice(p.quoteStart!, p.quoteEnd!)).toContain("Rollback: run the rollback script");
+    expect(p.collectionName).toBeTruthy();
+    expect(getForPreview(admin, c.documentId, c.chunkId, "0-99999").quoteStart).toBeNull();
+    expect(getForPreview(admin, c.documentId, c.chunkId, "nope").quoteEnd).toBeNull();
+  });
 
   it("member (no Legal/HR grant) gets couldn't-find for the vacation question", async () => {
     const r = await ask(member, { question: "How many vacation days do employees get?" });

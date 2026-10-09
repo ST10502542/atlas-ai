@@ -1,12 +1,38 @@
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { useSourceLink } from "@/components/documents/source-panel";
 import { citationHref, type ViewCitation } from "@/lib/citations";
 import { CitationChip, sourceLocation } from "./citation-chip";
 
-export type AnswerMessage = { content: string; mode: string | null; answered: boolean | null; citations: ViewCitation[] };
+export type AnswerMessage = {
+  content: string;
+  mode: string | null;
+  answered: boolean | null;
+  citations: ViewCitation[];
+};
 
-const MODE_LABEL: Record<string, string> = { extractive: "Extractive", "local-ai": "Local AI" };
+const MODE_LABEL: Record<string, string> = {
+  extractive: "Extractive",
+  "local-ai": "Local AI",
+};
+
+function SourceRow({ c }: { c: Extract<ViewCitation, { available: true }> }) {
+  const { onClick } = useSourceLink(c);
+  return (
+    <Link
+      href={citationHref(c)}
+      onClick={onClick}
+      className="-mx-2 flex items-baseline gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
+      <span className="cite-chip">{c.n}</span>
+      <span className="font-medium">{c.documentName}</span>
+      <span className="font-mono text-muted-foreground">
+        {sourceLocation(c)}
+      </span>
+    </Link>
+  );
+}
 
 export function AnswerCard({ message }: { message: AnswerMessage }) {
   const { content, mode, answered, citations } = message;
@@ -21,14 +47,27 @@ export function AnswerCard({ message }: { message: AnswerMessage }) {
             // Only #cite-n links render as chips; every other link is plain text.
             a: ({ href, children }) => {
               const m = /^#cite-(\d{1,2})$/.exec(href ?? "");
-              return m ? <CitationChip n={Number(m[1])} citation={byN.get(Number(m[1]))} /> : <>{children}</>;
+              return m ? (
+                <CitationChip
+                  n={Number(m[1])}
+                  citation={byN.get(Number(m[1]))}
+                />
+              ) : (
+                <>{children}</>
+              );
             },
           }}
         >
-          {answered === false ? content : content.replace(/\[(\d{1,2})\]/g, "[$1](#cite-$1)")}
+          {answered === false
+            ? content
+            : content.replace(/\[(\d{1,2})\]/g, "[$1](#cite-$1)")}
         </ReactMarkdown>
       </div>
-      {answered === false && <p className="text-sm text-muted-foreground">Try rephrasing, or ask about a different document or collection.</p>}
+      {answered === false && (
+        <p className="text-sm text-muted-foreground">
+          Try rephrasing, or ask about a different document or collection.
+        </p>
+      )}
       {citations.length > 0 && (
         <section aria-label="Sources" className="space-y-2 border-t pt-3">
           <h3 className="label-meta">Sources</h3>
@@ -36,17 +75,12 @@ export function AnswerCard({ message }: { message: AnswerMessage }) {
             {citations.map((c) => (
               <li key={c.n}>
                 {c.available ? (
-                  <Link
-                    href={citationHref(c)}
-                    className="-mx-2 flex items-baseline gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  >
-                    <span className="cite-chip">{c.n}</span>
-                    <span className="font-medium">{c.documentName}</span>
-                    <span className="font-mono text-muted-foreground">{sourceLocation(c)}</span>
-                  </Link>
+                  <SourceRow c={c} />
                 ) : (
                   <span className="-mx-2 flex items-baseline gap-2 px-2 py-1 text-sm text-muted-foreground">
-                    <span className="cite-chip line-through opacity-60">{c.n}</span>
+                    <span className="cite-chip line-through opacity-60">
+                      {c.n}
+                    </span>
                     This source is no longer available
                   </span>
                 )}
@@ -55,10 +89,12 @@ export function AnswerCard({ message }: { message: AnswerMessage }) {
           </ol>
         </section>
       )}
-      {mode && <p className="label-meta">
+      {mode && (
+        <p className="label-meta">
           <span className="sr-only">Answer mode: </span>
           {MODE_LABEL[mode] ?? mode}
-        </p>}
+        </p>
+      )}
     </article>
   );
 }

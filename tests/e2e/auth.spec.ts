@@ -93,7 +93,6 @@ test("AC-S5-7: repeated failed sign-ins are throttled", async ({ page }) => {
   expect(throttled).toBe(true);
 });
 
-test("AC-S5-3 (not-coverable here): /api/documents/x/file arrives in SLICE-4", async ({ request }) => {
-  test.fixme(true, "route does not exist until SLICE-4");
+test("AC-S5-3: /api/documents/x/file is 404 when unauthenticated", async ({ request }) => {
   expect((await request.get("/api/documents/x/file")).status()).toBe(404);
 });

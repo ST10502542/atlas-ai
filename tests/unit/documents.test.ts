@@ -41,3 +41,39 @@ describe("documents service (slice 2 parts)", () => {
     expect(list(makeWorkspace().ctx)).toEqual([]);
   });
 });
+
+describe("preview + file (slice 4)", () => {
+  it("getForPreview returns meta and the cited chunk; a chunk of another document is ignored", async () => {
+    const { getForPreview } = await import("@/server/services/documents");
+    const { chunk } = await import("@/server/db/schema");
+    const ws = makeWorkspace();
+    const col = makeCollection(ws);
+    const a = await uploadAndIngest(ws.ctx, col.id, "a.txt", "Alpha beta gamma delta.");
+    const b = await uploadAndIngest(ws.ctx, col.id, "b.txt", "Other document text here.");
+    const ca = tenant(ws.ctx).list(chunk, eq(chunk.documentId, a))[0];
+    const p = getForPreview(ws.ctx, a, ca.id);
+    expect(p).toMatchObject({ id: a, name: "a.txt", ext: "txt", chunk: { id: ca.id, charStart: ca.charStart, charEnd: ca.charEnd } });
+    expect(p.textContent).toContain("Alpha beta");
+    expect(getForPreview(ws.ctx, b, ca.id).chunk).toBeNull();
+    expect(getForPreview(ws.ctx, a).chunk).toBeNull();
+    expect(getForPreview(ws.ctx, a, Number.NaN).chunk).toBeNull();
+  });
+
+  it("getForPreview and readDocumentFile: NOT_FOUND for unpermitted, foreign, unknown and missing file", async () => {
+    const { getForPreview, readDocumentFile } = await import("@/server/services/documents");
+    const ws = makeWorkspace();
+    const other = makeWorkspace();
+    const col = makeCollection(ws, "Secret");
+    const id = await uploadAndIngest(ws.ctx, col.id, "a.txt", "Secret text for admins only.");
+    const nf = expect.objectContaining({ code: "NOT_FOUND" });
+    expect(readDocumentFile(ws.ctx, id).bytes.toString()).toContain("Secret");
+    for (const c of [addMember(ws, "member").ctx, other.ctx]) {
+      expect(() => getForPreview(c, id)).toThrow(nf);
+      expect(() => readDocumentFile(c, id)).toThrow(nf);
+    }
+    expect(() => readDocumentFile(ws.ctx, "nope")).toThrow(nf);
+    const { removeStored } = await import("@/server/storage");
+    removeStored([tenant(ws.ctx).get(document, id).storedName]);
+    expect(() => readDocumentFile(ws.ctx, id)).toThrow(nf);
+  });
+});

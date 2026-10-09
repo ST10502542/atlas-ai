@@ -5,8 +5,8 @@ import { buttonVariants } from "@/components/ui/button";
 export default function AppNotFound() {
   return (
     <EmptyState
-      title="This source is no longer available"
-      description="It may have been deleted, or you may not have access to it."
+      title="This page doesn't exist"
+      description="It may have moved, or you may not have access to it."
       action={
         <Link href="/chat" className={buttonVariants()}>
           Back to chat
