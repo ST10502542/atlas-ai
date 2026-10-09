@@ -19,7 +19,7 @@ export function FormField({ id, label, error, ...props }: Props) {
         {...props}
       />
       {error && (
-        <p id={`${id}-error`} className="text-sm text-destructive">
+        <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}

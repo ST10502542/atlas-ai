@@ -33,7 +33,7 @@ const NAV: Item[] = [
   { label: "Chat", href: "/chat", icon: MessageSquareTextIcon, ready: true },
   { label: "Search", href: "/search", icon: SearchIcon, ready: false },
   { label: "Documents", href: "/documents", icon: FileTextIcon, ready: true },
-  { label: "Collections", href: "/collections", icon: LibraryIcon, ready: false, admin: true },
+  { label: "Collections", href: "/collections", icon: LibraryIcon, ready: true, admin: true },
   { label: "Agents", href: "/agents", icon: BotIcon, ready: false, admin: true },
   { label: "Usage", href: "/admin/usage", icon: ChartColumnIcon, ready: false, admin: true },
   { label: "Members", href: "/members", icon: UsersIcon, ready: false, admin: true },

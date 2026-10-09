@@ -47,13 +47,20 @@ function errorMessage(body: string): string {
 
 export function UploadDialog({
   collections,
+  defaultCollectionId,
+  inEmptyState,
 }: {
   collections: CollectionOption[];
+  defaultCollectionId?: string;
+  /** Left-align when rendered inside an EmptyState instead of the PageHeader slot. */
+  inEmptyState?: boolean;
 }) {
   const router = useRouter();
   const xhr = useRef<XMLHttpRequest | null>(null);
   const [open, setOpen] = useState(false);
-  const [collectionId, setCollectionId] = useState(collections[0]?.id ?? "");
+  const [collectionId, setCollectionId] = useState(
+    collections.find((c) => c.id === defaultCollectionId)?.id ?? collections[0]?.id ?? "",
+  );
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string>();
   const [progress, setProgress] = useState<number | null>(null); // null = idle
@@ -106,7 +113,7 @@ export function UploadDialog({
   }
 
   return (
-    <div className="flex flex-col items-start gap-1 sm:items-end">
+    <div className={`flex flex-col items-start gap-1${inEmptyState ? "" : " sm:items-end"}`}>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogTrigger
           render={
