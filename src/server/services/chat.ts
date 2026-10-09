@@ -1,0 +1,130 @@
+import { asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { Citation, ViewCitation } from "@/lib/citations";
+import type { Ctx } from "@/server/context";
+import { agent, agentCollection, askEvent, conversation, document, message } from "@/server/db/schema";
+import { tenant } from "@/server/db/tenant";
+import { AppError, notFound, validation } from "@/server/errors";
+import { extractiveAnswer } from "@/server/rag/answer";
+import { RELEVANCE } from "@/server/rag/relevance";
+import { retrieve } from "@/server/rag/retrieve";
+import { terms } from "@/server/rag/text";
+import { rateLimit } from "@/server/rate-limit";
+import { permittedCollectionIds } from "./access";
+
+export const askSchema = z.object({
+  conversationId: z.uuid().optional(),
+  agentId: z.uuid().nullish(),
+  question: z.string().trim().min(1, "Ask a question").max(2000, "Questions can be at most 2000 characters"),
+});
+export type AskInput = z.input<typeof askSchema>;
+
+export async function ask(ctx: Ctx, raw: AskInput) {
+  const started = Date.now();
+  const parsed = askSchema.safeParse(raw);
+  if (!parsed.success) throw validation(z.flattenError(parsed.error).fieldErrors as Record<string, string[]>);
+  const { question } = parsed.data;
+  try {
+    rateLimit(`ask:${ctx.userId}`, 30, 60_000);
+  } catch {
+    throw new AppError("RATE_LIMITED", "Too many requests, try again shortly.");
+  }
+
+  const t = tenant(ctx);
+  // Existing conversation: owner only (admins included). Its agent wins over the input.
+  const conv = parsed.data.conversationId
+    ? t.select({ id: conversation.id, agentId: conversation.agentId, agentName: conversation.agentName }, conversation, eq(conversation.id, parsed.data.conversationId), eq(conversation.userId, ctx.userId)).get()
+    : undefined;
+  if (parsed.data.conversationId && !conv) throw notFound();
+  if (conv?.agentName && !conv.agentId) throw notFound(); // its agent was deleted: never fall back to All documents
+
+  const agentId = conv ? conv.agentId : parsed.data.agentId;
+  let agentName: string | null = null;
+  let ids = permittedCollectionIds(ctx);
+  if (agentId) {
+    const a = t.select({ name: agent.name }, agent, eq(agent.id, agentId), eq(agent.enabled, true)).get();
+    if (!a) throw notFound();
+    agentName = a.name;
+    const allowed = new Set(t.select({ id: agentCollection.collectionId }, agentCollection, eq(agentCollection.agentId, agentId)).all().map((r) => r.id));
+    ids = ids.filter((id) => allowed.has(id));
+  }
+
+  // Follow-up: a very short question borrows the previous user question.
+  let qTerms = terms(question);
+  let queryText = question;
+  if (conv && qTerms.length <= RELEVANCE.FOLLOWUP_MAX_TERMS) {
+    const prev = t
+      .select({ content: message.content }, message, eq(message.conversationId, conv.id), eq(message.role, "user"))
+      .orderBy(desc(message.createdAt), desc(sql`${message}.rowid`))
+      .limit(1)
+      .get();
+    if (prev) {
+      queryText = `${prev.content} ${question}`;
+      qTerms = terms(queryText);
+    }
+  }
+  const passages = retrieve(ctx.workspaceId, ids, qTerms, queryText);
+
+  return t.transaction((tx) => {
+    // Cited documents must still be ready at commit time; build the answer only from what survives.
+    const live = new Set(
+      passages.length
+        ? tx.select({ id: document.id }, document, inArray(document.id, [...new Set(passages.map((p) => p.documentId))]), eq(document.status, "ready")).all().map((d) => d.id)
+        : [],
+    );
+    const answer = extractiveAnswer(passages.filter((p) => live.has(p.documentId)), qTerms);
+    const now = Date.now();
+    const conversationId =
+      conv?.id ??
+      tx.insert(conversation, { userId: ctx.userId, agentId: agentId ?? null, agentName, title: question.slice(0, 80) }).id;
+    tx.insert(message, { conversationId, role: "user", content: question, createdAt: new Date(now) });
+    const reply = tx.insert(message, {
+      conversationId,
+      role: "assistant",
+      content: answer.content,
+      mode: "extractive",
+      answered: answer.answered,
+      citationsJson: JSON.stringify(answer.citations),
+      createdAt: new Date(now + 1),
+    });
+    tx.update(conversation, conversationId, { updatedAt: new Date(now + 1) });
+    const docs = [...new Map(answer.citations.map((c) => [c.documentId, { id: c.documentId, name: c.documentName }])).values()];
+    tx.insert(askEvent, { userId: ctx.userId, agentName, answered: answer.answered, mode: "extractive", latencyMs: Date.now() - started, citedDocsJson: JSON.stringify(docs) });
+    return {
+      conversationId,
+      message: { id: reply.id, content: reply.content, mode: "extractive" as const, answered: answer.answered, citations: answer.citations.map((c) => ({ ...c, available: true as const })) },
+    };
+  });
+}
+
+/** Owner-only read. Citations to documents that are gone, not ready or no longer permitted become `available: false` with no name. */
+export function getConversation(ctx: Ctx, id: string) {
+  const t = tenant(ctx);
+  const conv = t.select({ id: conversation.id, title: conversation.title, agentName: conversation.agentName }, conversation, eq(conversation.id, id), eq(conversation.userId, ctx.userId)).get();
+  if (!conv) throw notFound();
+  const rows = t
+    .select({ id: message.id, role: message.role, content: message.content, mode: message.mode, answered: message.answered, citationsJson: message.citationsJson }, message, eq(message.conversationId, id))
+    .orderBy(asc(message.createdAt), asc(sql`${message}.rowid`))
+    .all();
+  const parsed = rows.map((r) => ({ r, cites: r.citationsJson ? (JSON.parse(r.citationsJson) as Citation[]) : [] }));
+  const docIds = [...new Set(parsed.flatMap((p) => p.cites.map((c) => c.documentId)))];
+  const permitted = permittedCollectionIds(ctx);
+  const visible = new Set(
+    docIds.length && permitted.length
+      ? t.select({ id: document.id }, document, inArray(document.id, docIds), eq(document.status, "ready"), inArray(document.collectionId, permitted)).all().map((d) => d.id)
+      : [],
+  );
+  return {
+    id: conv.id,
+    title: conv.title,
+    agentName: conv.agentName,
+    messages: parsed.map(({ r, cites }) => ({
+      id: r.id,
+      role: r.role,
+      content: r.content,
+      mode: r.mode,
+      answered: r.answered,
+      citations: cites.map((c): ViewCitation => (visible.has(c.documentId) ? { ...c, available: true } : { n: c.n, available: false })),
+    })),
+  };
+}

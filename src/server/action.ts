@@ -38,9 +38,10 @@ export function defineAction(
       const parsed = schema.safeParse(raw ?? {});
       if (!parsed.success) {
         const { fieldErrors } = z.flattenError(parsed.error);
+        const first = Object.values<string[]>(fieldErrors).flat()[0]; // zod messages are our own schema text, safe to show
         return {
           ok: false,
-          error: { code: "VALIDATION", message: "Invalid input", fieldErrors: fieldErrors as Record<string, string[]> },
+          error: { code: "VALIDATION", message: first ?? "Invalid input", fieldErrors: fieldErrors as Record<string, string[]> },
         };
       }
       const data = await (opts?.public ? handler(parsed.data) : handler(ctx, parsed.data));

@@ -20,5 +20,5 @@ export class UnauthenticatedError extends AppError {
 export const notFound = () => new AppError("NOT_FOUND", "Not found");
 export const forbidden = () => new AppError("FORBIDDEN", "You don't have permission to do that");
 export const conflict = (msg: string) => new AppError("CONFLICT", msg);
-export const validation = (fieldErrors: Record<string, string[]>, message = "Invalid input") =>
+export const validation = (fieldErrors: Record<string, string[]>, message = Object.values(fieldErrors).flat()[0] ?? "Invalid input") =>
   new AppError("VALIDATION", message, fieldErrors);

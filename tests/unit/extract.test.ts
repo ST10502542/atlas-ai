@@ -12,11 +12,15 @@ const reason = async (ext: string, bytes: Buffer) => {
 };
 
 describe("extract", () => {
-  it("PDF: one segment per page with page numbers; line breaks collapse", async () => {
+  it("PDF: one segment per page with page numbers; lines keep single newlines, headings get a blank line", async () => {
     const segs = await extract("pdf", makePdf([["Alpha page one", "continues here"], ["Beta page two text"], ["Gamma page three text (with) \\ chars"]]));
     expect(segs.map((s) => s.page)).toEqual([1, 2, 3]);
-    expect(segs[0].text).toBe("Alpha page one continues here");
+    expect(segs[0].text).toBe("Alpha page one\ncontinues here");
     expect(segs[2].text).toContain("(with)");
+  });
+  it("PDF: a blank line in the layout becomes a paragraph break", async () => {
+    const segs = await extract("pdf", makePdf([["Heading line", "", "Body one", "body two"]]));
+    expect(segs[0].text).toBe("Heading line\n\nBody one\nbody two");
   });
   it("DOCX: paragraph text, XML-escaped content round-trips", async () => {
     const segs = await extract("docx", makeDocx(["First paragraph here.", "Fish & <chips> second."]));

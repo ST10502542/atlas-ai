@@ -13,7 +13,8 @@ function wrap(text: string, width = 85): string[] {
   }
   return cur ? [...lines, cur] : lines;
 }
-const page = (...paragraphs: string[]) => paragraphs.flatMap(wrap);
+// A blank line between paragraphs becomes a vertical gap in the PDF; extraction turns it into a paragraph break.
+const page = (...paragraphs: string[]) => paragraphs.flatMap((p, i) => (i ? ["", ...wrap(p)] : wrap(p)));
 
 export type DemoDoc = { collection: string; name: string; build: () => Buffer };
 
@@ -24,7 +25,7 @@ export const DEMO_DOCS: DemoDoc[] = [
     build: () =>
       makePdf([
         page(
-          "Northwind Outfitters Refund Policy",
+          "Northwind Outfitters Returns Handbook",
           "This document applies to all orders placed with Northwind Outfitters, online or in store.",
         ),
         page(
@@ -32,7 +33,7 @@ export const DEMO_DOCS: DemoDoc[] = [
           "Customers may request a full refund within 30 days of delivery. Items must be unused and in original packaging. Refunds are issued to the original payment method within 5 business days after we receive the returned item.",
         ),
         page(
-          "Refunds for digital products and gift cards",
+          "Digital products and gift cards",
           "Digital products such as e-books and software licenses can be refunded within 14 days of purchase if they have not been downloaded. Gift cards are not refundable.",
         ),
       ]),

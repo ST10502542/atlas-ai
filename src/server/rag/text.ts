@@ -19,3 +19,6 @@ export function stem(w: string): string {
 export const terms = (s: string): string[] => [...new Set(tokenize(s).filter((t) => !STOPWORDS.has(t)).map(stem))];
 
 export const hasContent = (s: string) => /[\p{L}\p{N}]/u.test(s);
+
+/** Backslash-escapes markdown/HTML-significant characters so document text cannot forge citation markers, links or images. */
+export const escapeMd = (s: string) => s.replace(/[\\`*_[\]()#>!|<]/g, "\\$&");
