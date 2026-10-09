@@ -2,8 +2,7 @@ import type { Citation } from "@/lib/citations";
 import type { Passage } from "./retrieve";
 import { aiStatus, ollamaChat, type ChatMessage } from "./ollama";
 import { buildMessages } from "./prompts";
-import { coverage } from "./relevance";
-import { escapeMd, terms } from "./text";
+import { contentTokens, escapeMd, stem, termMatches } from "./text";
 
 export const NOT_FOUND_TEXT = "Atlas couldn't find this in your documents.";
 const QUOTE_PASSAGES = 3;
@@ -25,7 +24,16 @@ export const toCitation = (n: number, p: Passage, q?: { start: number; end: numb
 export const filterCitations = (text: string, k: number) =>
   text.replace(/\[(\d{1,6})\]/g, (m, d: string) => (+d >= 1 && +d <= k ? m : ""));
 
-const MIN_REL_COVERAGE = 0.75; // a passage must cover at least this share of what the best passage covers
+/** Best match of one query term in a sentence: 2 for a stem match, 1 for prefix-only ("refunded" for "refund"), else 0. */
+const termScore = (toks: string[], t: string) => toks.reduce((m, w) => Math.max(m, stem(w) === t ? 2 : termMatches(w, t) ? 1 : 0), 0);
+
+/** Sentence score: sum over DISTINCT query terms of that term's best match (word variants of one term never add up). */
+const hitsOf = (s: string, qTerms: string[]) => {
+  const toks = contentTokens(s);
+  return [...new Set(qTerms)].reduce((n, t) => n + termScore(toks, t), 0);
+};
+
+const MIN_REL_COVERAGE = 0.75; // a passage must score at least this share of the top passage score
 const WORDS_IN_HEADING = 8;
 
 /** Heading = a markdown "#" line, or a short block with no terminal punctuation that is followed by another block. Bullets are content. */
@@ -60,31 +68,33 @@ const sentencesOf = (text: string): Sentence[] => {
  */
 export function extractiveAnswer(passages: Passage[], qTerms: string[]) {
   if (!passages.length) return { content: NOT_FOUND_TEXT, answered: false, citations: [] as Citation[] };
-  const q = new Set(qTerms);
-  // Document name counts: "Refund Policy.pdf" is evidence a passage about refunds answers a refund-policy question.
-  const cov = passages.map((p) => coverage(qTerms, terms(p.text + " " + p.documentName)));
-  const best = Math.max(...cov);
-  const quote = (p: Passage, minHits: number): Sentence[] =>
-    sentencesOf(p.text)
-      .map((x, idx) => ({ ...x, idx, hits: terms(x.s).filter((t) => q.has(t)).length }))
-      .filter((x) => x.hits >= minHits)
+  const quote = (p: Passage) => {
+    const sents = sentencesOf(p.text)
+      .map((x, idx) => ({ ...x, idx, hits: hitsOf(x.s, qTerms) }))
+      .filter((x) => x.hits >= 1);
+    // Passage score: per distinct term, its best match over all quotable sentences, so an answer split over two sentences gets full credit.
+    // The document name counts as one extra (never quoted) source; known limitation: no IDF weighting, see backend.md.
+    const toks = [...sents.map((x) => contentTokens(x.s)), contentTokens(p.documentName)];
+    const score = [...new Set(qTerms)].reduce((n, t) => n + Math.max(0, ...toks.map((k) => termScore(k, t))), 0);
+    const quotes = sents
       .sort((a, b) => b.hits - a.hits || a.idx - b.idx)
       .slice(0, SENTENCES_PER_PASSAGE)
       .sort((a, b) => a.idx - b.idx)
       .map(({ s, start, end, hits }) => ({ s: s.length > MAX_QUOTE ? s.slice(0, MAX_QUOTE) + "..." : s, start, end, hits }));
-  const picked: { p: Passage; quotes: Sentence[] }[] = [];
-  passages.forEach((p, i) => {
-    if (picked.length >= QUOTE_PASSAGES || cov[i] < best * MIN_REL_COVERAGE) return;
-    const quotes = quote(p, 1);
-    if (quotes.length) picked.push({ p, quotes });
-  });
-  if (!picked.length) picked.push({ p: passages[0], quotes: quote(passages[0], 0) });
-  if (!picked[0].quotes.length) return { content: NOT_FOUND_TEXT, answered: false, citations: [] as Citation[] };
-  const lines = picked.flatMap(({ quotes }, i) => quotes.map(({ s }) => '- "' + escapeMd(s) + '" [' + (i + 1) + "]"));
+    return { p, quotes, score };
+  };
+  const scored = passages.map(quote).filter((x) => x.quotes.length);
+  if (!scored.length) return { content: NOT_FOUND_TEXT, answered: false, citations: [] as Citation[] };
+  const topScore = Math.max(...scored.map((x) => x.score));
+  const strong = scored
+    .filter((x) => x.score >= topScore * MIN_REL_COVERAGE)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, QUOTE_PASSAGES);
+  const lines = strong.flatMap(({ quotes }, i) => quotes.map(({ s }) => '- "' + escapeMd(s) + '" [' + (i + 1) + "]"));
   return {
     content: "Here is what your documents say:\n\n" + lines.join("\n"),
     answered: true,
-    citations: picked.map(({ p, quotes }, i) => toCitation(i + 1, p, quotes.reduce((a, b) => ((b.hits ?? 0) > (a.hits ?? 0) ? b : a)))),
+    citations: strong.map(({ p, quotes }, i) => toCitation(i + 1, p, quotes.reduce((a, b) => ((b.hits ?? 0) > (a.hits ?? 0) ? b : a)))),
   };
 }
 
@@ -121,11 +131,10 @@ export async function localAnswer(question: string, passages: Passage[], history
 
 /** Offsets (relative to the passage text) of the sentence that best matches the question, or undefined if none matches. */
 export function bestQuote(p: Passage, qTerms: string[]): { start: number; end: number } | undefined {
-  const q = new Set(qTerms);
   let best: { start: number; end: number } | undefined;
   let top = 0;
   for (const x of sentencesOf(p.text)) {
-    const hits = terms(x.s).filter((t) => q.has(t)).length;
+    const hits = hitsOf(x.s, qTerms);
     if (hits > top) [top, best] = [hits, x];
   }
   return best && { start: best.start, end: best.end };

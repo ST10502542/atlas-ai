@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cosine, embedHash } from "@/server/rag/embed";
-import { stem, terms, tokenize } from "@/server/rag/text";
+import { coverage, hasStemHit, passes } from "@/server/rag/relevance";
+import { stem, termMatches, terms, tokenize } from "@/server/rag/text";
 
 describe("text", () => {
   it("tokenizes unicode letters and digits, lowercase", () => {
@@ -39,5 +40,23 @@ describe("hash embedder", () => {
     expect(Math.hypot(...a)).toBeCloseTo(1);
     expect(cosine(a, embedHash("refund days"))).toBeGreaterThan(cosine(a, embedHash("shipping tracking email")));
     expect(cosine(embedHash(""), a)).toBe(0);
+  });
+});
+
+describe("termMatches", () => {
+  it("stem equality or 4+ letter prefix; coverage agrees", () => {
+    expect(termMatches("refunded", "refund")).toBe(true);
+    expect(termMatches("refundable", "refund")).toBe(true);
+    expect(termMatches("day", "da")).toBe(false);
+    expect(termMatches("cat", "catalog")).toBe(false);
+    expect(coverage(["refund"], ["issued", "refunded"])).toBe(0.5); // prefix-only = half a hit
+    expect(coverage(["refund"], ["refunds"])).toBe(1);
+    expect(hasStemHit(["refund"], ["refunded"])).toBe(false);
+  });
+
+  it("strict gate needs a stem-exact term; loose gate only coverage > 0", () => {
+    expect(passes(0.5, "hash-v1", undefined, false, false)).toBe(false);
+    expect(passes(0.5, "hash-v1", undefined, false, true)).toBe(true);
+    expect(passes(0.5, "hash-v1", undefined, true, false)).toBe(true);
   });
 });

@@ -12,7 +12,7 @@ export function CollectionFilter({ collections, value }: { collections: { id: st
   const items = [{ value: ALL, label: "All collections" }, ...collections.map((c) => ({ value: c.id, label: c.name }))];
   return (
     <div className="flex items-center gap-3">
-      <Label htmlFor="collection-filter" className="label-meta">
+      <Label htmlFor="collection-filter" className="label-meta text-xs leading-4">
         Collection
       </Label>
       <Select value={value && collections.some((c) => c.id === value) ? value : ALL} items={items} onValueChange={(v) => router.push(v && v !== ALL ? `/documents?collection=${encodeURIComponent(v)}` : "/documents")}>

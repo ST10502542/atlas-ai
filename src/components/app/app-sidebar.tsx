@@ -32,7 +32,7 @@ type Item = { label: string; href: string; icon: LucideIcon; ready: boolean; adm
 // `ready: false` items are placeholders until their slice ships; flip the flag then.
 const NAV: Item[] = [
   { label: "Chat", href: "/chat", icon: MessageSquareTextIcon, ready: true },
-  { label: "Search", href: "/search", icon: SearchIcon, ready: false },
+  { label: "Search", href: "/search", icon: SearchIcon, ready: true },
   { label: "Documents", href: "/documents", icon: FileTextIcon, ready: true },
   { label: "Collections", href: "/collections", icon: LibraryIcon, ready: true, admin: true },
   { label: "Agents", href: "/agents", icon: BotIcon, ready: true, admin: true },

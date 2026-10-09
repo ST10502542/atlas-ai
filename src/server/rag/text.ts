@@ -27,7 +27,42 @@ export const contentTokens = (s: string): string[] => [
 /** Distinct content terms: contentTokens -> stem. */
 export const terms = (s: string): string[] => [...new Set(contentTokens(s).map(stem))];
 
+/** One matching rule for coverage gate and highlighter: stem equality, or (4+ letters) token starts with a 4+ letter query stem ("refunded" for "refund"), mirroring FTS porter matching. */
+export const termMatches = (token: string, queryStem: string): boolean => {
+  const l = token.toLowerCase();
+  return stem(l) === queryStem || (l.length >= 4 && queryStem.length >= 4 && l.startsWith(queryStem));
+};
+
 export const hasContent = (s: string) => /[\p{L}\p{N}]/u.test(s);
 
 /** Backslash-escapes markdown/HTML-significant characters so document text cannot forge citation markers, links or images. */
 export const escapeMd = (s: string) => s.replace(/[\\`*_[\]()#>!|<]/g, "\\$&");
+
+export type Segment = { text: string; mark: boolean };
+
+/** ~240-char window around the first matching token, split into marked/unmarked segments (React renders <mark>; no HTML).
+ * A token matches if its stem is a query stem, or (4+ letters) it starts with a 4+ letter query stem ("refunded" for "refund"), mirroring FTS porter matching.
+ * Blocks (lines) are joined with " · " so a heading never glues onto the body; the window snaps to word boundaries with "…" when truncated. */
+export function highlightSnippet(raw: string, qTerms: string[], size = 240): Segment[] {
+  const text = raw.trim().replace(/\s*\n\s*/g, " · ");
+  const hits = [...text.matchAll(/[\p{L}\p{N}]+/gu)].filter((m) => qTerms.some((t) => termMatches(m[0], t)));
+  const room = size - 2; // reserve the two ellipses
+  const first = hits[0]?.index ?? 0;
+  let start = Math.max(0, Math.min(first - 60, text.length - room));
+  let end = Math.min(text.length, start + room);
+  if (start > 0) start = text.indexOf(" ", start) < 0 || text.indexOf(" ", start) > first ? start : text.indexOf(" ", start) + 1;
+  if (end < text.length) end = text.lastIndexOf(" ", end) > Math.max(start, first) ? text.lastIndexOf(" ", end) : end;
+  const out: Segment[] = [];
+  let at = start;
+  const push = (to: number, mark: boolean) => to > at && (out.push({ text: text.slice(at, to), mark }), (at = to));
+  for (const m of hits) {
+    const s = m.index!;
+    if (s < start || s + m[0].length > end) continue;
+    push(s, false);
+    push(s + m[0].length, true);
+  }
+  push(end, false);
+  if (start > 0) out.unshift({ text: "…", mark: false });
+  if (end < text.length) out.push({ text: "…", mark: false });
+  return out;
+}

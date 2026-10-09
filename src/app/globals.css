@@ -265,6 +265,15 @@
   scroll-margin-block: 6rem;
 }
 
+/* Inline keyword in search snippets: same tokens as mark-passage, no halo. */
+@utility mark-term {
+  background: var(--highlight);
+  color: var(--highlight-foreground);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 /* Small uppercase mono label for metadata (page numbers, "Sources", mode badges). */
 @utility label-meta {
   font-family: var(--font-mono);

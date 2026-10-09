@@ -1,8 +1,8 @@
 import { ftsCandidates, passageRows, vectorRows, type PassageRow } from "@/server/db/retrieval";
 import { cosine, embedHash, fromBlob, HASH_MODEL, ollamaModelId } from "./embed";
 import { aiStatus, ollamaEmbed } from "./ollama";
-import { coverage, passes, RELEVANCE } from "./relevance";
-import { contentTokens, terms } from "./text";
+import { coverage, hasStemHit, passes, RELEVANCE } from "./relevance";
+import { contentTokens } from "./text";
 
 export type Passage = PassageRow & { score: number };
 
@@ -13,7 +13,7 @@ const LIST = 50;
  * Hybrid retrieval inside the already-permitted collections: FTS + cosine fused with RRF, then the relevance gate.
  * Returns only passing passages, best first (<= TOP_K). Empty means "couldn't find".
  */
-export async function retrieve(workspaceId: string, collectionIds: string[], qTerms: string[], queryText: string): Promise<Passage[]> {
+export async function retrieve(workspaceId: string, collectionIds: string[], qTerms: string[], queryText: string, limit = RELEVANCE.TOP_K, loose = false): Promise<Passage[]> {
   if (!collectionIds.length || !qTerms.length) return [];
   const fts = ftsCandidates(workspaceId, collectionIds, contentTokens(queryText), LIST);
 
@@ -38,7 +38,8 @@ export async function retrieve(workspaceId: string, collectionIds: string[], qTe
 
   const out: Passage[] = [];
   for (const p of passageRows(workspaceId, collectionIds, [...rrf.keys()])) {
-    if (passes(coverage(qTerms, terms(p.text)), p.embedModel, cos.get(p.chunkId))) out.push({ ...p, score: rrf.get(p.chunkId)! });
+    const toks = contentTokens(p.text);
+    if (passes(coverage(qTerms, toks), p.embedModel, cos.get(p.chunkId), loose, hasStemHit(qTerms, toks))) out.push({ ...p, score: rrf.get(p.chunkId)! });
   }
-  return out.sort((a, b) => b.score - a.score || a.chunkId - b.chunkId).slice(0, RELEVANCE.TOP_K);
+  return out.sort((a, b) => b.score - a.score || a.chunkId - b.chunkId).slice(0, limit);
 }

@@ -18,6 +18,14 @@ describe("extractive answer", () => {
     expect(a.citations.map((c) => c.documentId)).toEqual(["d1", "d2"]);
   });
 
+  it("prefix-only match quotes the matching sentence, never the opening ones; no matching sentence means couldn't find", () => {
+    const a = extractiveAnswer([passage("Welcome to the office. Parking is on level two. Items can be refunded within 30 days.")], ["refund"]);
+    expect(a.content).toContain('"Items can be refunded within 30 days."');
+    expect(a.content).not.toContain("Welcome");
+    expect(a.content).not.toContain("Parking");
+    expect(extractiveAnswer([passage("Welcome to the office. Parking is on level two.")], ["refund"])).toMatchObject({ answered: false, citations: [] });
+  });
+
   it("no passages gives couldn't find with no citations", () => {
     expect(extractiveAnswer([], ["x"])).toMatchObject({ answered: false, citations: [], content: "Atlas couldn't find this in your documents." });
   });
@@ -35,6 +43,11 @@ describe("extractive answer", () => {
     expect(a.content).not.toContain("handbook");
     expect(a.citations.map((c) => c.documentId)).toEqual(["d1"]);
   });
+
+  // Repro (fails today): passages [ "The deadline for parking permits is Friday." named "Refund Policy.pdf",
+  // "The refund deadline is 30 days after purchase." named "Notes.pdf" ], terms ["refund","deadline"].
+  // Expected: only Notes.pdf cited, no "parking". The title-only "refund" ties the passages. Needs IDF term weighting.
+  it.todo("title-only term can tip passage selection — needs IDF term weighting (known limitation, see backend.md)");
 
   it("drops heading paragraphs when splitting", () => {
     const a = extractiveAnswer([passage("Refund Policy\n\nRefunds take 5 days.")], ["refund", "policy"]);
@@ -64,8 +77,35 @@ describe("extractive answer", () => {
   });
 
   it("truncates long sentences at 400 chars", () => {
-    const a = extractiveAnswer([passage("w".repeat(900))], ["w"]);
-    expect(a.content).toContain("w".repeat(400) + '..."');
+    const a = extractiveAnswer([passage("refund" + "w".repeat(900))], ["refund"]);
+    expect(a.content).toContain("refund" + "w".repeat(394) + '..."');
+  });
+
+  it("refund deadline: a keyword-stuffed note loses to the real policy sentence", () => {
+    const a = extractiveAnswer(
+      [passage("Refund refund refunds refunded refund.", 1), passage("The refund deadline is 30 days after purchase.", 2)],
+      ["refund", "deadline"],
+    );
+    expect(a.content).toContain("deadline is 30 days");
+    expect(a.content).not.toContain("Refund refund");
+    expect(a.citations.map((c) => c.documentId)).toEqual(["d2"]);
+  });
+
+  it("an answer split over two sentences of one passage keeps the passage and quotes both", () => {
+    const a = extractiveAnswer(
+      [passage("Refund requests are handled by support. The deadline is 30 days.", 1), passage("The refund deadline is 30 days.", 2)],
+      ["refund", "deadline"],
+    );
+    expect(a.citations.map((c) => c.documentId)).toEqual(["d1", "d2"]);
+    expect(a.content).toContain("Refund requests are handled by support.");
+    expect(a.content).toContain("The deadline is 30 days.");
+  });
+
+  it("card limits does not match a Cardiology passage (strict gate): couldn't find", async () => {
+    const w = makeWorkspace();
+    await uploadAndIngest(w.ctx, makeCollection(w).id, "clinic.txt", "Cardiology appointments are available on Mondays.");
+    const r = await ask(w.ctx, { question: "What are the card limits?" });
+    expect(r.message).toMatchObject({ answered: false, citations: [] });
   });
 
   it("filterCitations drops out-of-range markers", () => {
