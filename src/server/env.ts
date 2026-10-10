@@ -18,6 +18,8 @@ const schema = z.object({
 });
 
 const raw = { ...process.env };
+// On Render the public URL is provided as RENDER_EXTERNAL_URL; use it unless BETTER_AUTH_URL is set explicitly.
+if (!raw.BETTER_AUTH_URL && raw.RENDER_EXTERNAL_URL) raw.BETTER_AUTH_URL = raw.RENDER_EXTERNAL_URL;
 if (!raw.BETTER_AUTH_SECRET && !enforceSecret) raw.BETTER_AUTH_SECRET = DEV_SECRET;
 if (!raw.BETTER_AUTH_SECRET) {
   throw new Error("BETTER_AUTH_SECRET is required in production (min 32 characters)");
