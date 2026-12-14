@@ -91,4 +91,4 @@ Counts, by `grep -rnE "^\s*(it|test)\(" tests/unit` and `tests/e2e`: 256 unit an
 
 ## License
 
-See [LICENSE](LICENSE).
+All rights reserved, view only. See [LICENSE](LICENSE).
